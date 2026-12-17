@@ -3,7 +3,7 @@ export const MARKUP = String.raw`
 
 <header class="gh"><div class="ghi">
   <span class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
-  <b class="logo">Funil</b>
+  <b class="logo">Nathan &amp; Miranda CRM</b>
   <div class="gsearch"><input id="gs" type="search" placeholder="Pesquisar leads e oportunidades" autocomplete="off" aria-label="Pesquisa global"><div id="gsr" class="gsr" hidden></div></div>
   <div class="me"><span class="av" id="meAv">?</span><span class="mename" id="meName">Você</span><a href="/sair" class="link small">Sair</a></div>
 </div></header>

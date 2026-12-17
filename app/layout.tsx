@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'Funil · CRM Nathan & Miranda',
+  title: 'Nathan & Miranda CRM',
   description: 'CRM de vendas com IA da Nathan & Miranda',
   robots: { index: false, follow: false },
 }

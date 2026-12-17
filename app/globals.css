@@ -33,7 +33,8 @@ body.noai .ai,body.noai .aionly{display:none!important}
 
 .gh{background:var(--card);border-bottom:1px solid var(--line)}
 .ghi{display:flex;align-items:center;gap:14px;padding:8px max(12px,2vw);min-height:52px}
-.logo{font-size:18px;font-weight:800;color:var(--brand);letter-spacing:-.02em}
+.logo{font-size:18px;font-weight:800;color:var(--brand);letter-spacing:-.02em;white-space:nowrap}
+@media(max-width:700px){.ghi .logo{font-size:14px}}
 .dots{display:grid;grid-template-columns:repeat(3,4px);gap:3px}.dots i{width:4px;height:4px;border-radius:50%;background:var(--mute)}
 .gsearch{position:relative;flex:1;max-width:560px;margin-inline:auto}
 .gsearch input{border-radius:4px;background:var(--soft)}

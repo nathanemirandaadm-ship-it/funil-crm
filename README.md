@@ -1,4 +1,4 @@
-# Funil · CRM da Nathan & Miranda
+# Nathan & Miranda CRM
 
 CRM de vendas com IA para a equipe captar, qualificar e converter leads.
 

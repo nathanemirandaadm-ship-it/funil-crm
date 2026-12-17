@@ -2,7 +2,7 @@ export default function AuthCard({ title, children }: { title: string; children:
   return (
     <main className="auth">
       <div className="authc">
-        <b className="logo">Funil</b>
+        <b className="logo">Nathan &amp; Miranda CRM</b>
         <h1>{title}</h1>
         {children}
       </div>
