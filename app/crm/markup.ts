@@ -8,7 +8,7 @@ export const MARKUP = String.raw`
   <div class="me"><span class="av" id="meAv">?</span><span class="mename" id="meName">Você</span><a href="/sair" class="link small">Sair</a></div>
 </div></header>
 <nav class="nb" aria-label="Navegação"><span class="app">Vendas</span><div class="tabs scroll">
-  <a href="#inicio">Início</a><a href="#leads">Leads</a><a href="#oportunidades">Oportunidades</a><a href="#tarefas">Tarefas</a><a href="#prospeccao">Prospecção</a><a href="#configuracoes">Configurações</a>
+  <a href="#inicio">Início</a><a href="#leads">Leads</a><a href="#oportunidades">Oportunidades</a><a href="#tarefas">Tarefas</a><a href="#configuracoes">Configurações</a>
 </div></nav>
 
 <div class="page">
@@ -47,7 +47,7 @@ export const MARKUP = String.raw`
   </div>
   <div class="lvbar"><span id="lvCount" class="small mute"></span><input id="lvQ" type="search" placeholder="Pesquisar nesta lista" aria-label="Pesquisar nesta lista"></div>
   <p id="bulkProg" class="prog" hidden></p>
-  <div class="cardx tw"><table class="stack" id="lvTbl"><thead><tr><th>Nome</th><th>Empresa</th><th>Status</th><th>Nota</th><th>Origem</th><th>Proprietário</th><th>Próxima ação</th></tr></thead><tbody id="lvBody"></tbody></table></div>
+  <div class="cardx tw"><table class="stack" id="lvTbl"><thead><tr><th>Empresa</th><th>Telefone</th><th>E-mail</th><th>Instagram</th><th>Status</th><th>Nota</th><th>Proprietário</th><th>Próxima ação</th></tr></thead><tbody id="lvBody"></tbody></table></div>
 </section>
 
 <section class="view" data-view="oportunidades" hidden>
@@ -67,35 +67,21 @@ export const MARKUP = String.raw`
 </section>
 
 
-<section class="view" data-view="prospeccao" hidden>
-  <div class="grid2">
-    <form class="cardx box" id="proForm">
-      <h2>Prospectar com pesquisa na web</h2>
-      <p class="mute small">A IA busca empresas reais que combinam com o cliente ideal e traz só dados públicos do negócio, com a fonte. Revise antes de abordar.</p>
-      <div class="fields">
-        <label class="w">Que tipo de empresa?<input id="p_seg" placeholder="Ex.: salões de beleza e barbearias"></label>
-        <label>Região<input id="p_reg" placeholder="Ex.: Zona Leste de São Paulo"></label>
-        <label>Quantas<select id="p_n"><option>5</option><option selected>8</option><option>12</option></select></label>
-        <label class="w">Sinal de compra (opcional)<input id="p_sig" placeholder="Ex.: agenda só por WhatsApp, sem site próprio"></label>
-      </div>
-      <div class="row"><button id="bPros" class="btn ai" type="submit">Buscar empresas</button></div>
-      <p id="proNote" class="small mute"></p>
-    </form>
-    <div class="cardx box"><h2>Resultados</h2><div id="proOut" class="pros"><p class="mute small">Cada empresa encontrada pode virar um lead seu com um clique.</p></div></div>
-  </div>
-</section>
-
 <section class="view" data-view="configuracoes" hidden>
   <div class="grid2">
-    <form class="cardx box" id="icpForm">
-      <h2>Cliente ideal e oferta</h2>
-      <p class="mute small">Vale para a equipe toda. A IA usa estas respostas para dar nota, sugerir o próximo passo e escrever mensagens.</p>
-      <label>O que vocês vendem<textarea id="i_oferta" rows="3" placeholder="Produto ou serviço, o resultado que entrega e o preço ou faixa."></textarea></label>
-      <label>Quem compra melhor<textarea id="i_icp" rows="3" placeholder="Segmento, porte, faturamento, quem decide, dores típicas."></textarea></label>
-      <div class="fields"><label>Ticket médio (R$)<input id="i_ticket" type="number" min="0" step="50"></label><label>Região de atuação<input id="i_regiao"></label></div>
-      <label>Quando desqualificar<textarea id="i_nao" rows="2" placeholder="Ex.: sem orçamento mínimo, fora da região, já tem agência."></textarea></label>
-      <label>Tom de voz das mensagens<input id="i_tom" placeholder="Ex.: próximo, direto, sem jargão, trata por você"></label>
-      <div class="row"><button class="btn brand" type="submit">Salvar</button><span id="icpMsg" class="small mute"></span></div>
+    <form class="cardx box" id="distForm">
+      <h2>Distribuição de leads</h2>
+      <p class="mute small">Vale para quem chega pelo site, por planilha ou é cadastrado sem proprietário.</p>
+      <div class="opts" id="distModos" role="radiogroup" aria-label="Como distribuir">
+        <label><input type="radio" name="dmodo" value="rodizio"><span><b>Rodízio</b>Um lead para cada pessoa, na ordem.</span></label>
+        <label><input type="radio" name="dmodo" value="carga"><span><b>Quem tem menos em aberto</b>Vai para quem está com menos leads e oportunidades abertos.</span></label>
+        <label><input type="radio" name="dmodo" value="fixo"><span><b>Sempre a mesma pessoa</b>Tudo cai com quem você escolher.</span></label>
+        <label><input type="radio" name="dmodo" value="manual"><span><b>Manual</b>O lead chega sem proprietário e alguém da equipe assume.</span></label>
+      </div>
+      <div id="distPessoas"><h3>Quem recebe</h3><p class="small mute">Desmarque quem estiver de folga ou com a agenda cheia.</p><ul class="feed" id="distLista"></ul></div>
+      <label id="distFixoW">Quem recebe<select id="distFixo"></select></label>
+      <div class="row"><button class="btn brand" type="submit" id="distSalvar">Salvar</button><span id="distMsg" class="small mute" role="status"></span></div>
+      <div class="row distagora" id="distAgoraW"><span class="small" id="distSem"></span><button class="btn" type="button" id="distAgora">Distribuir agora</button></div>
     </form>
     <div class="stackc">
       <div class="cardx box"><h2>Equipe</h2><ul id="teamList" class="feed"></ul>
@@ -103,7 +89,7 @@ export const MARKUP = String.raw`
       <div class="cardx box" id="inviteBox" hidden><h2>Convidar pessoa</h2><p class="small mute">Só e-mails convidados conseguem criar conta. Copie o link e envie pelo WhatsApp: a pessoa cria a senha e ativa o app autenticador.</p>
         <form id="invForm" class="row"><input id="inv_email" type="email" placeholder="email@exemplo.com" required style="flex:1 1 220px;width:auto" aria-label="E-mail"><select id="inv_papel" style="width:auto" aria-label="Papel"><option value="vendedor">Vendedor</option><option value="admin">Administrador</option></select><button class="btn brand" type="submit">Convidar</button></form>
         <ul id="invList" class="feed"></ul></div>
-      <div class="cardx box"><h2>Dados de exemplo</h2><p class="small mute" id="exInfo"></p><div class="row"><button class="btn danger" id="clearEx">Remover exemplos</button></div></div>
+      <div class="cardx box" id="exBox" hidden><h2>Dados de exemplo</h2><p class="small mute" id="exInfo"></p><div class="row"><button class="btn danger" id="clearEx">Remover exemplos</button></div></div>
     </div>
   </div>
 </section>
@@ -163,6 +149,7 @@ export const MARKUP = String.raw`
         <div class="dhead"><h3>Informações</h3><button class="btn" id="dEdit">Editar</button></div>
         <dl class="dgrid" id="dView"></dl>
         <form id="dForm" hidden><div class="fields" id="dFields"></div><div class="row" style="margin-top:12px"><button class="btn brand" type="submit">Salvar</button><button class="btn" type="button" id="dCancel">Cancelar</button></div></form>
+        <div id="siteBox" hidden><h3>O que a pessoa respondeu no site</h3><div class="out" id="siteOut" style="margin-top:6px"></div></div>
         <p class="sys" id="sysInfo"></p>
         <div class="row" style="margin-top:12px"><button class="btn danger" id="aDel">Excluir registro</button></div>
       </div>
@@ -183,6 +170,7 @@ export const MARKUP = String.raw`
         <div class="row"><button class="btn ai" id="bQual">Qualificar</button><button class="btn" id="bPrep">Preparar ligação</button></div>
         <div id="prepOut" class="out" hidden></div>
         <div class="row"><button class="btn" id="bPrepCopy" hidden>Copiar roteiro</button></div>
+        <button class="link small" id="bIcp" type="button" style="justify-self:start">Ajustar o que a IA sabe sobre a nossa oferta</button>
       </div>
       <div class="cardx box"><h2>Proprietário</h2><select id="rOwner" aria-label="Proprietário"></select></div>
       <div class="cardx box"><h2>Tarefas abertas <span id="rTkN" class="mute"></span></h2><ul id="rTasks" class="tlist"></ul></div>
@@ -207,11 +195,24 @@ export const MARKUP = String.raw`
     <div class="row"><button class="btn ai" id="bExtract" type="button">Extrair dados</button></div>
   </div>
   <div data-mp="csv" class="mb" hidden>
-    <p class="small mute" style="margin:0">Cole um CSV com cabeçalho (nome, empresa, email, telefone, segmento, cidade, origem, valor) ou escolha o arquivo. Os leads entram como Novo, com você de proprietário.</p>
-    <textarea id="csvIn" rows="6" placeholder="nome,empresa,email,telefone,segmento,cidade,origem,valor"></textarea>
+    <p class="small mute" style="margin:0">Cole um CSV com cabeçalho (empresa, telefone, email, instagram, nome, segmento, cidade, origem, valor) ou escolha o arquivo. Os leads entram como Novo.</p>
+    <textarea id="csvIn" rows="6" placeholder="empresa,telefone,email,instagram,nome,segmento,cidade,origem,valor"></textarea>
+    <label>Proprietário dos importados<select id="csvDono"></select></label>
     <div class="row"><input id="csvFile" type="file" accept=".csv,text/csv" style="flex:1 1 200px;width:auto"><button class="btn brand" id="bImportGo" type="button">Importar</button></div>
     <p id="importMsg" class="small mute" style="margin:0"></p>
   </div>
+</div>
+<div class="modal" id="mIcp" hidden role="dialog" aria-label="O que a IA sabe sobre a oferta">
+  <div class="mh"><h2>O que a IA sabe sobre a oferta</h2><button class="btn" type="button" data-icpx aria-label="Fechar">✕</button></div>
+  <form class="mb" id="icpForm">
+      <p class="mute small">Vale para a equipe toda. A IA usa estas respostas para dar nota, sugerir o próximo passo e escrever mensagens.</p>
+      <label>O que vocês vendem<textarea id="i_oferta" rows="3" placeholder="Produto ou serviço, o resultado que entrega e o preço ou faixa."></textarea></label>
+      <label>Quem compra melhor<textarea id="i_icp" rows="3" placeholder="Segmento, porte, faturamento, quem decide, dores típicas."></textarea></label>
+      <div class="fields"><label>Ticket médio (R$)<input id="i_ticket" type="number" min="0" step="50"></label><label>Região de atuação<input id="i_regiao"></label></div>
+      <label>Quando desqualificar<textarea id="i_nao" rows="2" placeholder="Ex.: sem orçamento mínimo, fora da região, já tem agência."></textarea></label>
+      <label>Tom de voz das mensagens<input id="i_tom" placeholder="Ex.: próximo, direto, sem jargão, trata por você"></label>
+      <div class="row"><button class="btn brand" type="submit">Salvar</button><span id="icpMsg" class="small mute"></span></div>
+    </form>
 </div>
 <div class="toast" id="toast" hidden role="status"></div>
 

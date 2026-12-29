@@ -5,7 +5,7 @@ CRM de vendas com IA para a equipe captar, qualificar e converter leads.
 - **Next.js 16** na Vercel
 - **Supabase**: banco Postgres, login e tempo real
 - **Acesso só por convite**, com **senha + app autenticador (2FA)** obrigatórios
-- **OpenAI** para qualificar leads (BANT), escrever mensagens, preparar ligações e prospectar empresas na web
+- **OpenAI** para qualificar leads (BANT), escrever mensagens e preparar ligações
 
 ## Segurança
 
@@ -16,7 +16,7 @@ CRM de vendas com IA para a equipe captar, qualificar e converter leads.
 
 ## Configuração
 
-1. Rode `supabase/migrations/001_crm.sql` no SQL Editor do Supabase.
+1. Rode os arquivos de `supabase/migrations/`, na ordem, no SQL Editor do Supabase.
 2. No Supabase, em Authentication > Sign In / Providers > Email, desligue **Confirm email**. O cadastro já é restrito por convite. Para usar a confirmação de e-mail ou a recuperação de senha com e-mails de fora da equipe do Supabase, configure um SMTP próprio (por exemplo, Resend) em Authentication > Emails.
 3. Em Authentication > URL Configuration, coloque a URL da Vercel em **Site URL** e `https://SEU-DOMINIO/auth/callback` em **Redirect URLs**.
 4. Na Vercel, crie as variáveis de `.env.example`.
@@ -25,6 +25,10 @@ CRM de vendas com IA para a equipe captar, qualificar e converter leads.
 ## Convidar alguém
 
 Em Configurações > Convidar pessoa (só administradores): informe o e-mail e copie o link. A pessoa cria a senha e ativa o 2FA.
+
+## Distribuição de leads
+
+Em Configurações > Distribuição de leads (só administradores): rodízio, quem tem menos em aberto, sempre a mesma pessoa ou manual. A regra roda no banco, então vale também para os leads que chegam pelo site.
 
 ## Desenvolvimento
 

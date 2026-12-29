@@ -34,7 +34,7 @@ export async function POST(req: Request) {
   const key = process.env.OPENAI_API_KEY
   if (!key) return Response.json({ erro: 'Falta configurar OPENAI_API_KEY na Vercel.' }, { status: 500 })
 
-  const { mode, prompt, webSearch } = await req.json().catch(() => ({}))
+  const { mode, prompt } = await req.json().catch(() => ({}))
   if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 60000) {
     return Response.json({ erro: 'Pedido inválido' }, { status: 400 })
   }
@@ -44,7 +44,6 @@ export async function POST(req: Request) {
     input: prompt,
     store: false,
   }
-  if (webSearch) body.tools = [{ type: 'web_search' }]
   const headers = { authorization: `Bearer ${key}`, 'content-type': 'application/json' }
 
   if (mode === 'json') {

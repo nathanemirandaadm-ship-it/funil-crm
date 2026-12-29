@@ -10,12 +10,12 @@ const LS=[{k:'novo',n:'Novo'},{k:'contato',n:'Em contato'},{k:'qualificado',n:'Q
 const OS=[{k:'diagnostico',n:'Diagnóstico',p:.1},{k:'proposta',n:'Proposta',p:.4},{k:'negociacao',n:'Negociação',p:.7}];
 const PROB={diagnostico:.1,proposta:.4,negociacao:.7,ganho:1,perdido:0};
 const LBL={novo:'Novo',contato:'Em contato',qualificado:'Qualificado',desqualificado:'Desqualificado',diagnostico:'Diagnóstico',proposta:'Proposta',negociacao:'Negociação',ganho:'Fechado - ganho',perdido:'Fechado - perdido'};
-const ORIGENS=['WhatsApp','Instagram','Indicação','Site','LinkedIn','Evento','Ligação','E-mail','Prospecção IA','Outro'];
-const FD=[['nome','Nome do contato'],['empresa','Empresa'],['cargo','Cargo'],['segmento','Segmento'],['email','E-mail','email'],['telefone','Telefone / WhatsApp','tel'],['cidade','Cidade / bairro'],['site','Site ou perfil'],['origem','Origem','origem'],['valor','Valor estimado (R$)','number'],['dataFechamento','Fechamento previsto','date'],['proximaAcao','Próxima ação'],['proximaData','Data da próxima ação','date'],['interesse','Interesse / contexto','area']];
-const NF=['nome','empresa','cargo','segmento','email','telefone','cidade','site','origem','valor','interesse'];
+const ORIGENS=['WhatsApp','Instagram','Indicação','Site','LinkedIn','Evento','Ligação','E-mail','Outro'];
+const FD=[['empresa','Nome da empresa'],['telefone','Telefone / WhatsApp','tel'],['email','E-mail','email'],['instagram','Instagram'],['nome','Nome do contato'],['cargo','Cargo'],['segmento','Segmento'],['cidade','Cidade / bairro'],['site','Site'],['origem','Origem','origem'],['valor','Valor estimado (R$)','number'],['dataFechamento','Fechamento previsto','date'],['proximaAcao','Próxima ação'],['proximaData','Data da próxima ação','date'],['interesse','Interesse / contexto','area']];
+const NF=['empresa','telefone','email','instagram','nome','cargo','segmento','cidade','site','origem','valor','interesse'];
 const COLS=['leads','atividades','tarefas','notas','membros'];
 const S={leads:{},atividades:{},tarefas:{},notas:{},membros:{}};
-let icp={},loaded={},localMode=false,convites=[];const myId=me;
+let icp={},dist={modo:'manual',pessoas:[]},distSujo=false,loaded={},localMode=false,convites=[];const myId=me;
 let cur=null,pathSel=null,editing=false,editNote=null,delArm=false,msgAbort=null,prepAbort=null,opView='kan';
 
 const brl=n=>(+n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL',maximumFractionDigits:0});
@@ -41,10 +41,19 @@ const stageOf=l=>isLead(l)?(l.status||'novo'):(l.estagio||'diagnostico');
 const isClosed=l=>['desqualificado','ganho','perdido'].includes(stageOf(l));
 const openLeadR=l=>isLead(l)&&l.status!=='desqualificado';
 const openOpp=l=>!isLead(l)&&!['ganho','perdido'].includes(l.estagio);
-const title=l=>isLead(l)?(l.nome||l.empresa||'Sem nome'):(l.empresa||l.nome||'Oportunidade');
+const title=l=>l.empresa||l.nome||(isLead(l)?'Sem nome':'Oportunidade');
+const origemN=o=>/^site\b/i.test(o||'')?'Site':(o||'');
+const doSite=l=>l.ia?.site||(l.ia?.fonte==='diagnostico_site'?l.ia:null);
+const temNota=l=>typeof l.score==='number';
+// Instagram: aceita @perfil, perfil ou link, e guarda sempre como @perfil
+const igN=v=>{v=String(v||'').trim();if(!v)return'';const m=v.match(/instagram\.com\/([a-z0-9._]+)/i);if(m)return'@'+m[1].toLowerCase();return/^@?[a-z0-9._]{1,30}$/i.test(v)?'@'+v.replace(/^@/,'').toLowerCase():v};
+const igA=v=>{const u=igN(v);return/^@[a-z0-9._]+$/.test(u)?`<a href="https://www.instagram.com/${u.slice(1)}/" target="_blank" rel="noopener">${esc(u)}</a>`:esc(v||'')};
+const mailA=v=>/^[^\s@]+@[^\s@]+$/.test(v||'')?`<a href="mailto:${esc(v)}">${esc(v)}</a>`:esc(v||'');
+const telA=v=>{const d=String(v||'').replace(/\D/g,''),n=d.length>=10&&d.length<=11?'55'+d:d,m=n.match(/^55(\d{2})(\d{4,5})(\d{4})$/),t=m?`(${m[1]}) ${m[2]}-${m[3]}`:v;return n.length>=12?`<a href="https://wa.me/${n}" target="_blank" rel="noopener">${esc(t)}</a>`:esc(v||'')};
 const tempOf=s=>s>=70?'quente':s>=40?'morno':'frio';
 const scoreTag=l=>typeof l.score==='number'?`<span class="sc ${esc(l.temp||tempOf(l.score))}">${esc(l.score)}</span>`:'<span class="sc none">—</span>';
 const nm=id=>!id?'Sem proprietário':(S.membros[id]?.nome||S.membros[id]?.email?.split('@')[0]||(id===myId?'Você':'Colega'));
+const autor=id=>id?nm(id):'CRM';
 const ini=id=>{const n=nm(id).trim().split(/\s+/);return((n[0]?.[0]||'?')+(n[1]?.[0]||'')).toUpperCase()};
 const av=id=>!id?'<span class="av" style="background:var(--line);color:var(--mute)" title="Sem proprietário">—</span>':`<span class="av" title="${esc(nm(id))}">${esc(ini(id))}</span>`;
 const actsOf=id=>Object.values(S.atividades).filter(a=>a.leadId===id).sort((a,b)=>b.t-a.t);
@@ -66,7 +75,7 @@ function touch(id,f){return patch('leads',id,{...(f||{}),atualizado:Date.now(),a
 function resolveNames(){}
 
 /* ---------- roteamento ---------- */
-const VIEWS=['inicio','leads','oportunidades','tarefas','prospeccao','configuracoes'];
+const VIEWS=['inicio','leads','oportunidades','tarefas','configuracoes'];
 let view='inicio';
 function route(){
   const h=location.hash.slice(1);
@@ -90,7 +99,8 @@ function render(){
 }
 function fillOwners(){
   const ids=team();const o=ids.map(i=>`<option value="${esc(i)}">${esc(nm(i))}${i===myId?' (você)':''}</option>`).join('');
-  for(const [s,blank] of [['#tk_dono',0],['#n_dono',1],['#rOwner',1]]){const el=$(s);if(!el||document.activeElement===el)continue;const v=el.value||(s==='#rOwner'?'':myId);el.innerHTML=o+(blank?'<option value="">Sem proprietário</option>':'');el.value=v;if(el.value!==v&&s!=='#rOwner')el.value=myId}
+  const auto=dist.modo!=='manual';
+  for(const [s,blank] of [['#tk_dono',0],['#n_dono',1],['#csvDono',1],['#rOwner',1]]){const el=$(s);if(!el||document.activeElement===el)continue;const nova=!el.options.length,v=el.value||(s==='#rOwner'||!nova&&blank?'':myId);el.innerHTML=o+(blank?`<option value="">${s!=='#rOwner'&&auto?'Distribuir automaticamente':'Sem proprietário'}</option>`:'');el.value=v;if(el.value!==v&&s!=='#rOwner')el.value=myId}
 }
 
 function rHome(){
@@ -105,19 +115,19 @@ function rHome(){
   const ids=team();const rows=ids.map(id=>{const a=acts.filter(x=>x.autor===id&&x.t>=ms);return{id,lig:a.filter(x=>x.tipo==='ligacao').length,q:a.filter(x=>x.tipo==='ia').length,c:a.filter(x=>x.tipo==='conversao').length,v:a.filter(x=>x.tipo==='ganho').reduce((s,x)=>s+(+x.valor||0),0)}}).sort((a,b)=>b.v-a.v||b.lig-a.lig);
   $('#hBoard').innerHTML=rows.map(r=>`<tr><td>${av(r.id)} ${esc(nm(r.id))}${r.id===myId?' <span class="mute">(você)</span>':''}</td><td class="n">${r.lig}</td><td class="n">${r.q}</td><td class="n">${r.c}</td><td class="n">${brl(r.v)}</td></tr>`).join('')||'<tr><td colspan="5" class="mute">Sem atividade ainda.</td></tr>';
   const feed=acts.filter(a=>S.leads[a.leadId]).sort((a,b)=>b.t-a.t).slice(0,14);
-  $('#hFeed').innerHTML=feed.map(a=>`<li>${av(a.autor)}<div>${esc(nm(a.autor))} ${esc(verb(a))} <a href="#r-${esc(a.leadId)}">${esc(title(norm(S.leads[a.leadId])))}</a><small>${fmtT(a.t)}</small></div></li>`).join('')||'<li class="mute">Nada por aqui ainda.</li>';
+  $('#hFeed').innerHTML=feed.map(a=>`<li>${av(a.autor)}<div>${esc(autor(a.autor))} ${esc(verb(a))} <a href="#r-${esc(a.leadId)}">${esc(title(norm(S.leads[a.leadId])))}</a><small>${fmtT(a.t)}</small></div></li>`).join('')||'<li class="mute">Nada por aqui ainda.</li>';
 }
-function verb(a){return{ligacao:'registrou uma chamada ('+(a.resultado||'').toLowerCase()+') com',mensagem:'enviou '+(a.canal||'mensagem')+' para',ia:'qualificou com IA',etapa:'mudou a etapa de',conversao:'converteu em oportunidade',ganho:'fechou venda de '+brl(a.valor)+' com',perda:'marcou como perdida',tarefa:'concluiu uma tarefa de',criacao:'criou',dono:'trocou o proprietário de',nota:'anotou em'}[a.tipo]||'atualizou'}
+function verb(a){return{ligacao:'registrou uma chamada ('+(a.resultado||'').toLowerCase()+') com',mensagem:'enviou '+(a.canal||'mensagem')+' para',ia:'qualificou com IA',etapa:'mudou a etapa de',conversao:'converteu em oportunidade',ganho:'fechou venda de '+brl(a.valor)+' com',perda:'marcou como perdida',tarefa:'concluiu uma tarefa de',criacao:'criou',dono:a.texto==='Distribuição automática'?'distribuiu para '+nm(a.novoDono)+' o lead':'trocou o proprietário de',nota:'anotou em'}[a.tipo]||'atualizou'}
 function taskLi(t){const l=S.leads[t.leadId];const late=t.data&&t.data<today()&&!t.feita;return `<li><input type="checkbox" data-tk="${esc(t.id)}" ${t.feita?'checked':''} aria-label="Concluir tarefa"><div><b>${esc(t.titulo)}</b>${l?` · <a href="#r-${esc(t.leadId)}">${esc(title(norm(l)))}</a>`:''}<br><span class="small ${late?'late':'mute'}">${t.data?(late?'Atrasada · ':'')+fmtD(t.data):'Sem data'} · ${esc(nm(t.dono))}</span></div></li>`}
 
 function lvRows(){
   const v=$('#lvSel').value,q=$('#lvQ').value.trim().toLowerCase();
   return L().filter(isLead).filter(l=>({abertos:openLeadR(l),meus:openLeadR(l)&&l.dono===myId,quentes:openLeadR(l)&&l.score>=70,semnota:openLeadR(l)&&typeof l.score!=='number',semdono:openLeadR(l)&&!l.dono,desq:l.status==='desqualificado',todos:true}[v]))
-   .filter(l=>!q||[l.nome,l.empresa,l.segmento,l.cidade,l.origem].join(' ').toLowerCase().includes(q)).sort((a,b)=>(b.score??-1)-(a.score??-1)||(b.criado||0)-(a.criado||0));
+   .filter(l=>!q||[l.empresa,l.telefone,l.email,l.instagram,l.nome,l.segmento,l.cidade,origemN(l.origem)].join(' ').toLowerCase().includes(q)).sort((a,b)=>(b.score??-1)-(a.score??-1)||(b.criado||0)-(a.criado||0));
 }
 function rLeads(){
   const rows=lvRows();$('#lvCount').textContent=rows.length+(rows.length===1?' item':' itens')+' · ordenado por nota';
-  $('#lvBody').innerHTML=rows.map(l=>`<tr data-id="${esc(l.id)}"><td><a href="#r-${esc(l.id)}">${esc(l.nome||'—')}</a>${l.exemplo?'<span class="ex">exemplo</span>':''}</td><td>${esc(l.empresa)}</td><td>${esc(LBL[l.status||'novo'])}</td><td>${scoreTag(l)}</td><td>${esc(l.origem)}</td><td>${esc(nm(l.dono))}</td><td>${esc(l.proximaAcao)}${l.proximaData?` <span class="${l.proximaData<today()?'late':'mute'}">(${fmtD(l.proximaData)})</span>`:''}</td></tr>`).join('')||'<tr><td colspan="7" class="mute">Nenhum lead nesta lista.</td></tr>';
+  $('#lvBody').innerHTML=rows.map(l=>`<tr data-id="${esc(l.id)}"><td><a href="#r-${esc(l.id)}">${esc(title(l))}</a>${l.exemplo?'<span class="ex">exemplo</span>':''}<br><span class="small mute">${esc([l.empresa?l.nome:'',origemN(l.origem)].filter(Boolean).join(' · '))}</span></td><td style="white-space:nowrap">${telA(l.telefone)}</td><td class="quebra">${mailA(l.email)}</td><td class="quebra">${igA(l.instagram)}</td><td>${esc(LBL[l.status||'novo'])}</td><td>${scoreTag(l)}</td><td>${esc(nm(l.dono))}</td><td>${esc(l.proximaAcao)}${l.proximaData?` <span class="${l.proximaData<today()?'late':'mute'}">(${fmtD(l.proximaData)})</span>`:''}</td></tr>`).join('')||'<tr><td colspan="8" class="mute">Nenhum lead nesta lista.</td></tr>';
 }
 function opRows(){
   const v=$('#opSel').value,q=$('#opQ').value.trim().toLowerCase(),ms=monthStart(),me=new Date(),mEnd=ymd(new Date(me.getFullYear(),me.getMonth()+1,0)),mSt=ymd(new Date(ms));
@@ -138,7 +148,20 @@ function rTasks(){
 }
 function rConfig(){
   $('#teamList').innerHTML=team().map(id=>`<li>${av(id)}<div>${esc(nm(id))}${id===myId?' <span class="mute">(você)</span>':''}<small>${L().filter(l=>l.dono===id&&(openLeadR(l)||openOpp(l))).length} registros abertos</small></div></li>`).join('')||'<li class="mute">Só você por enquanto.</li>';
-  const ex=L().filter(l=>l.exemplo).length;$('#exInfo').textContent=ex?ex+' registros de exemplo estão no CRM para você testar. Remover apaga também as tarefas, anotações e atividades deles.':'Nenhum registro de exemplo.';$('#clearEx').hidden=!ex;
+  const ex=L().filter(l=>l.exemplo).length;$('#exBox').hidden=!ex;$('#exInfo').textContent=ex?ex+' registros de exemplo estão no CRM para você testar. Remover apaga também as tarefas, anotações e atividades deles.':'Nenhum registro de exemplo.';$('#clearEx').hidden=!ex;
+  rDist();
+}
+const abertos=id=>L().filter(l=>!l.exemplo&&l.dono===id&&(openLeadR(l)||openOpp(l))).length;
+const semDono=()=>L().filter(l=>!l.exemplo&&openLeadR(l)&&!l.dono).length;
+function rDist(){
+  if(!distSujo){const r=$(`input[name=dmodo][value="${dist.modo||'manual'}"]`);if(r)r.checked=true;
+    $('#distLista').innerHTML=team().map(id=>`<li><label><input type="checkbox" value="${esc(id)}" ${(dist.pessoas||[]).includes(id)?'checked':''} ${admin?'':'disabled'}>${av(id)} ${esc(nm(id))}<small>${abertos(id)} em aberto</small></label></li>`).join('');
+    $('#distFixo').innerHTML=team().map(id=>`<option value="${esc(id)}" ${dist.fixo===id?'selected':''}>${esc(nm(id))}</option>`).join('')}
+  const modo=$('input[name=dmodo]:checked')?.value||'manual';
+  $('#distPessoas').hidden=!['rodizio','carga'].includes(modo);$('#distFixoW').hidden=modo!=='fixo';
+  $('#distSalvar').hidden=!admin;$$('#distModos input,#distFixo').forEach(e=>e.disabled=!admin);
+  if(!admin)$('#distMsg').textContent='Só administradores mudam a distribuição.';
+  const n=semDono();$('#distAgoraW').hidden=!admin||!n||dist.modo==='manual'||distSujo;$('#distSem').textContent=n+(n===1?' lead aberto está sem proprietário.':' leads abertos estão sem proprietário.');
 }
 
 /* ---------- registro ---------- */
@@ -147,12 +170,11 @@ function rRecord(){
   if(!raw){$('#rName').textContent=loaded.leads||localMode?'Registro não encontrado':'Carregando…';$('#rHl').innerHTML='';return}
   const l=norm(raw),lead=isLead(l);
   $('#rIcon').className='oi '+(lead?'lead':'opp');$('#rIcon').textContent=lead?'L':'O';
-  $('#rType').textContent=lead?'Lead':'Oportunidade';$('#rName').textContent=lead?title(l)+(l.nome&&l.empresa?' · '+l.empresa:''):title(l);
+  $('#rType').textContent=lead?'Lead':'Oportunidade';$('#rName').textContent=title(l)+(l.nome&&l.empresa?' · '+l.nome:'');
   $('#aConvert').hidden=!lead||l.status==='desqualificado';
-  const d=String(l.telefone||'').replace(/\D/g,''),ph=d.length>=10&&d.length<=11?'55'+d:d;
-  const phone=l.telefone?(ph.length>=12?`<a href="https://wa.me/${ph}" target="_blank" rel="noopener">${esc(l.telefone)}</a>`:esc(l.telefone)):'—';
-  const hl=lead?[['Empresa',esc(l.empresa||'—')],['Telefone',phone],['E-mail',esc(l.email||'—')],['Status',esc(LBL[l.status||'novo'])],['Nota IA',scoreTag(l)],['Proprietário',esc(nm(l.dono))]]
-    :[['Contato',esc(l.nome||'—')],['Telefone',phone],['Valor',brl(l.valor)],['Fechamento',esc(fmtD(l.dataFechamento)||'—')],['Probabilidade',Math.round((PROB[l.estagio]??.1)*100)+'%'],['Proprietário',esc(nm(l.dono))]];
+  const id4=[['Empresa',esc(l.empresa||'—')],['Telefone',telA(l.telefone)||'—'],['E-mail',mailA(l.email)||'—'],['Instagram',igA(l.instagram)||'—']];
+  const hl=lead?[...id4,['Status',esc(LBL[l.status||'novo'])],['Nota IA',scoreTag(l)],['Proprietário',esc(nm(l.dono))]]
+    :[...id4,['Valor',brl(l.valor)],['Fechamento',esc(fmtD(l.dataFechamento)||'—')],['Probabilidade',Math.round((PROB[l.estagio]??.1)*100)+'%'],['Proprietário',esc(nm(l.dono))]];
   $('#rHl').innerHTML=hl.map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
   rPath(l);
   $('#rGuide').innerHTML=l.proximaAcao?`<b>Próxima ação:</b> ${esc(l.proximaAcao)}${l.proximaData?` <span class="${l.proximaData<today()?'late':'mute'}">· ${fmtD(l.proximaData)}</span>`:''}`:'<span class="mute">Sem próxima ação definida.</span>';
@@ -166,9 +188,10 @@ function rRecord(){
   $('#rTasks').innerHTML=open.slice(0,6).map(t=>`<li><input type="checkbox" data-tk="${esc(t.id)}" aria-label="Concluir"><div><b>${esc(t.titulo)}</b><br><span class="small ${t.data&&t.data<today()?'late':'mute'}">${t.data?fmtD(t.data):'Sem data'} · ${esc(nm(t.dono))}</span></div></li>`).join('')||'<li class="mute small">Nenhuma.</li>';
   // detalhes
   if(!editing){
-    $('#dView').innerHTML=FD.filter(([k])=>lead?k!=='dataFechamento':true).map(([k,n,t])=>{let v=l[k];if(t==='number')v=v?brl(v):'';else if(t==='date')v=fmtD(v);const link=k==='site'&&/^https:\/\//.test(v||'')?`<a href="${esc(v)}" target="_blank" rel="noopener">${esc(v)}</a>`:esc(v||'');return `<div class="${t==='area'?'w':''}"><dt>${n}</dt><dd>${link}</dd></div>`}).join('')+(l.motivoPerda?`<div class="w"><dt>Motivo</dt><dd>${esc(l.motivoPerda)}</dd></div>`:'');
+    $('#dView').innerHTML=FD.filter(([k])=>lead?k!=='dataFechamento':true).map(([k,n,t])=>{let v=l[k];if(t==='number')v=v?brl(v):'';else if(t==='date')v=fmtD(v);else if(t==='origem')v=origemN(v);const link=k==='telefone'?telA(v):k==='email'?mailA(v):k==='instagram'?igA(v):k==='site'&&/^https:\/\//.test(v||'')?`<a href="${esc(v)}" target="_blank" rel="noopener">${esc(v)}</a>`:esc(v||'');return `<div class="${t==='area'?'w':''}"><dt>${n}</dt><dd>${link}</dd></div>`}).join('')+(l.motivoPerda?`<div class="w"><dt>Motivo</dt><dd>${esc(l.motivoPerda)}</dd></div>`:'');
   }
-  $('#sysInfo').textContent=[l.criado?'Criado por '+nm(l.criadoPor)+' em '+fmtT(l.criado):'',l.convertidoEm?'Convertido por '+nm(l.convertidoPor)+' em '+fmtT(l.convertidoEm):'',l.atualizado?'Última modificação por '+nm(l.atualizadoPor)+' em '+fmtT(l.atualizado):''].filter(Boolean).join(' · ');
+  const st0=doSite(l);$('#siteBox').hidden=!st0?.resumo;$('#siteOut').textContent=st0?.resumo||'';
+  $('#sysInfo').textContent=[l.criado?(l.criadoPor?'Criado por '+nm(l.criadoPor):'Chegou pelo site')+' em '+fmtT(l.criado):'',l.convertidoEm?'Convertido por '+nm(l.convertidoPor)+' em '+fmtT(l.convertidoEm):'',l.atualizado?'Última modificação por '+autor(l.atualizadoPor)+' em '+fmtT(l.atualizado):''].filter(Boolean).join(' · ');
   // notas
   const ns=notesOf(l.id);$('#nCount').textContent=ns.length?'('+ns.length+')':'';
   if(!editNote)$('#noteList').innerHTML=ns.map(n=>`<article class="nt" data-n="${esc(n.id)}"><b>${esc(n.titulo||'Sem título')}</b><p>${esc(n.corpo)}</p><small>Por ${esc(nm(n.autor))} em ${fmtT(n.t)}${n.editadoEm?' · editada por '+esc(nm(n.editadoPor))+' em '+fmtT(n.editadoEm):''}</small><div class="row"><button class="link" data-ne="${esc(n.id)}">Editar</button><button class="link" data-nd="${esc(n.id)}" style="color:var(--bad)">Excluir</button></div></article>`).join('')||'<p class="mute small">Nenhuma anotação ainda. O que uma pessoa escreve aqui a outra vê na hora.</p>';
@@ -177,7 +200,7 @@ function rRecord(){
 function actLi(a){
   const T={ligacao:['C','Chamada · '+(a.resultado||'')+(a.duracao?' · '+a.duracao+' min':'')],mensagem:['M',(a.canal||'Mensagem')+' enviada · '+(a.objetivo||'')],ia:['IA','Qualificação pela IA · nota '+(a.score??'')],etapa:['E',a.texto],conversao:['O','Convertido em oportunidade'],ganho:['$','Venda fechada · '+brl(a.valor)],perda:['X','Oportunidade perdida'],tarefa:['T','Tarefa concluída · '+(a.texto||'')],criacao:['N','Registro criado'],dono:['P','Proprietário alterado para '+nm(a.novoDono)]}[a.tipo]||['•',a.tipo];
   const body=['etapa','tarefa'].includes(a.tipo)?'':a.texto;
-  return `<li class="ti t-${esc(a.tipo)}"><span class="tico">${esc(T[0])}</span><div><b>${esc(T[1])}</b><small>${esc(nm(a.autor))} · ${fmtT(a.t)}</small>${body?`<p>${esc(body)}</p>`:''}</div></li>`;
+  return `<li class="ti t-${esc(a.tipo)}"><span class="tico">${esc(T[0])}</span><div><b>${esc(T[1])}</b><small>${esc(autor(a.autor))} · ${fmtT(a.t)}</small>${body?`<p>${esc(body)}</p>`:''}</div></li>`;
 }
 function rPath(l){
   const lead=isLead(l),steps=[...(lead?LS:OS),{k:'fechado',n:'Fechado'}],st=stageOf(l),closed=isClosed(l),ci=closed?steps.length-1:steps.findIndex(s=>s.k===st);
@@ -190,10 +213,10 @@ function rPath(l){
   else b.textContent='Marcar como etapa atual';
 }
 function rQual(l){
-  const q=l.ia;
-  $('#aiMini').innerHTML=q?`<div class="qmini"><span class="qbig">${esc(l.score)}</span><div><b>${esc((l.temp||'').replace(/^./,c=>c.toUpperCase()))}</b><br><span class="small">${esc(q.resumo)}</span></div></div><p class="small" style="margin:0">Qualificado por ${esc(nm(l.qualificadoPor))}${l.qualificadoEm?' em '+fmtT(l.qualificadoEm):''}.</p>`:'<p class="small mute" style="margin:0">Ainda sem nota. A IA lê os dados, as chamadas e as anotações da equipe e devolve nota, BANT e próximo passo.</p>';
+  const q=temNota(l)?l.ia:null;
+  $('#aiMini').innerHTML=q?`<div class="qmini"><span class="qbig">${esc(l.score)}</span><div><b>${esc((l.temp||'').replace(/^./,c=>c.toUpperCase()))}</b><br><span class="small">${esc(q.resumo)}</span></div></div><p class="small" style="margin:0">Qualificado por ${esc(nm(l.qualificadoPor))}${l.qualificadoEm?' em '+fmtT(l.qualificadoEm):''}.</p>`:'<p class="small mute" style="margin:0">'+(doSite(l)?'Veio do site. ':'')+'Ainda sem nota. A IA lê os dados, as chamadas e as anotações da equipe e devolve nota, BANT e próximo passo.</p>';
   const o=$('#qualOut');
-  if(!q){o.innerHTML='<p class="mute small">Clique em Qualificar no painel ao lado.</p>';return}
+  if(!q){o.innerHTML='<p class="mute small">'+(doSite(l)?'As respostas do site estão em Detalhes. ':'')+'Clique em Qualificar no painel da IA para ter a nota.</p>';return}
   const list=a=>Array.isArray(a)&&a.length?'<ul>'+a.map(x=>`<li>${esc(x)}</li>`).join('')+'</ul>':'<p class="mute small">Nada identificado.</p>';
   const sug=q.etapaSugerida&&q.etapaSugerida!==stageOf(l)&&LBL[q.etapaSugerida]&&q.etapaSugerida!=='ganho'&&q.etapaSugerida!=='perdido';
   o.innerHTML=`<div class="qmini"><span class="qbig">${esc(l.score)}</span><div><b>${esc((l.temp||'').replace(/^./,c=>c.toUpperCase()))}</b><br>${esc(q.resumo)}</div></div>
@@ -266,9 +289,9 @@ $('#noteList').addEventListener('click',async e=>{
 // detalhes
 $('#dFields').innerHTML=FD.map(([k,n,t])=>`<label class="${t==='area'?'w':''}">${n}${t==='area'?`<textarea id="d_${k}" rows="3"></textarea>`:t==='origem'?`<select id="d_${k}">${ORIGENS.map(o=>`<option>${o}</option>`).join('')}</select>`:`<input id="d_${k}" type="${t==='number'?'number':t||'text'}"${t==='number'?' min="0" step="50"':''}>`}</label>`).join('');
 $('#nFields').innerHTML=NF.map(k=>{const[,n,t]=FD.find(f=>f[0]===k);return `<label class="${t==='area'?'w':''}">${n}${t==='area'?`<textarea id="n_${k}" rows="3"></textarea>`:t==='origem'?`<select id="n_${k}">${ORIGENS.map(o=>`<option>${o}</option>`).join('')}</select>`:`<input id="n_${k}" type="${t==='number'?'number':t||'text'}" autocomplete="off"${t==='number'?' min="0" step="50"':''}>`}</label>`}).join('')+'<label>Proprietário<select id="n_dono"></select></label>';
-$('#dEdit').onclick=()=>{const l=norm(S.leads[cur]);editing=true;FD.forEach(([k])=>{$('#d_'+k).value=l[k]??''});$('#d_origem').value=ORIGENS.includes(l.origem)?l.origem:'Outro';$('#dForm').hidden=false;$('#dView').hidden=true;$('#d_nome').focus()};
+$('#dEdit').onclick=()=>{const l=norm(S.leads[cur]);editing=true;FD.forEach(([k])=>{$('#d_'+k).value=l[k]??''});const os=$('#d_origem'),oa=l.origem||'Outro';os.innerHTML=[...(ORIGENS.includes(oa)?[]:[oa]),...ORIGENS].map(o=>`<option value="${esc(o)}">${esc(ORIGENS.includes(o)?o:origemN(o))}</option>`).join('');os.value=oa;$('#dForm').hidden=false;$('#dView').hidden=true;$('#d_empresa').focus()};
 $('#dCancel').onclick=()=>{editing=false;$('#dForm').hidden=true;$('#dView').hidden=false;schedule()};
-$('#dForm').addEventListener('submit',async e=>{e.preventDefault();const l=S.leads[cur],f={};FD.forEach(([k,,t])=>{const v=t==='number'?(+$('#d_'+k).value||0):$('#d_'+k).value.trim();if((l[k]??(t==='number'?0:''))!==v)f[k]=v});editing=false;$('#dForm').hidden=true;$('#dView').hidden=false;if(Object.keys(f).length){await touch(cur,f);toast('Alterações salvas')}else schedule()});
+$('#dForm').addEventListener('submit',async e=>{e.preventDefault();const l=S.leads[cur],f={};FD.forEach(([k,,t])=>{const v=t==='number'?(+$('#d_'+k).value||0):k==='instagram'?igN($('#d_'+k).value):$('#d_'+k).value.trim();if((l[k]??(t==='number'?0:''))!==v)f[k]=v});editing=false;$('#dForm').hidden=true;$('#dView').hidden=false;if(Object.keys(f).length){await touch(cur,f);toast('Alterações salvas')}else schedule()});
 $('#aDel').onclick=async()=>{if(!delArm){delArm=true;$('#aDel').textContent='Confirmar exclusão do registro';return}const id=cur;for(const t of tasksOf(id))await remove('tarefas',t.id);for(const n of notesOf(id))await remove('notas',n.id);await remove('leads',id);toast('Registro excluído');location.hash='leads'};
 
 /* ---------- listas: eventos ---------- */
@@ -290,52 +313,64 @@ kw.addEventListener('drop',async e=>{const c=e.target.closest('.kcol');if(!c)ret
 
 /* ---------- busca global ---------- */
 const gs=$('#gs'),gsr=$('#gsr');
-gs.addEventListener('input',()=>{const q=gs.value.trim().toLowerCase();if(q.length<2){gsr.hidden=true;return}const r=L().filter(l=>[l.nome,l.empresa,l.email,l.telefone,l.segmento].join(' ').toLowerCase().includes(q)).slice(0,10);gsr.innerHTML=r.map(l=>`<a href="#r-${esc(l.id)}"><span class="oi ${isLead(l)?'lead':'opp'}" style="width:24px;height:24px;font-size:12px">${isLead(l)?'L':'O'}</span><span><b>${esc(title(l))}</b><br><span class="small mute">${esc([isLead(l)?l.empresa:l.nome,LBL[stageOf(l)]].filter(Boolean).join(' · '))}</span></span></a>`).join('')||'<p class="small mute" style="padding:10px 12px;margin:0">Nada encontrado.</p>';gsr.hidden=false});
+gs.addEventListener('input',()=>{const q=gs.value.trim().toLowerCase();if(q.length<2){gsr.hidden=true;return}const r=L().filter(l=>[l.empresa,l.telefone,l.email,l.instagram,l.nome,l.segmento].join(' ').toLowerCase().includes(q)).slice(0,10);gsr.innerHTML=r.map(l=>`<a href="#r-${esc(l.id)}"><span class="oi ${isLead(l)?'lead':'opp'}" style="width:24px;height:24px;font-size:12px">${isLead(l)?'L':'O'}</span><span><b>${esc(title(l))}</b><br><span class="small mute">${esc([l.empresa?l.nome:'',LBL[stageOf(l)]].filter(Boolean).join(' · '))}</span></span></a>`).join('')||'<p class="small mute" style="padding:10px 12px;margin:0">Nada encontrado.</p>';gsr.hidden=false});
 gsr.addEventListener('click',()=>{gsr.hidden=true;gs.value=''});
 document.addEventListener('click',e=>{if(!e.target.closest('.gsearch'))gsr.hidden=true});
 
 /* ---------- novo lead ---------- */
-function modal(open){$('#mNew').hidden=!open;$('#shade').hidden=!open;if(open){fillOwners();$('#n_dono').value=myId==='local'?'':myId;$('#n_nome').focus()}}
+function modal(open){$('#mNew').hidden=!open;$('#shade').hidden=!open;if(open){fillOwners();$('#n_dono').value=myId;$('#csvDono').value=dist.modo!=='manual'?'':myId;$('#n_empresa').focus()}}
 function mtab(m){$$('.mtabs button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));$$('[data-mp]').forEach(p=>p.hidden=p.dataset.mp!==m)}
 $('.mtabs').addEventListener('click',e=>{const b=e.target.closest('button[data-m]');if(b)mtab(b.dataset.m)});
 document.addEventListener('click',e=>{if(e.target.closest('[data-new]')){mtab('manual');modal(true)}if(e.target.closest('[data-import]')){mtab('csv');modal(true)}if(e.target.closest('[data-close]'))modal(false)});
 $('#shade').onclick=()=>modal(false);
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#mNew').hidden)modal(false)});
-async function createLead(f,origemTxt){const l={id:uid(),tipo:'lead',status:'novo',criado:Date.now(),criadoPor:myId,atualizado:Date.now(),atualizadoPor:myId,...f};await put('leads',l);await act(l.id,'criacao',origemTxt||('Origem: '+(l.origem||'—')));return l}
+async function createLead(f,origemTxt){const l={id:uid(),tipo:'lead',status:'novo',criado:Date.now(),criadoPor:myId,atualizado:Date.now(),atualizadoPor:myId,...f};await put('leads',l);if(!l.dono){const{data}=await sb.from('leads').select('*').eq('id',l.id).maybeSingle();if(data){S.leads[l.id]=fromDb(data);schedule()}}await act(l.id,'criacao',origemTxt||('Origem: '+(l.origem||'—')));return l}
 $('#newForm').addEventListener('submit',async e=>{
-  e.preventDefault();const f={};NF.forEach(k=>f[k]=k==='valor'?(+$('#n_valor').value||0):$('#n_'+k).value.trim());f.dono=$('#n_dono').value||(myId==='local'?'':myId);
+  e.preventDefault();const f={};NF.forEach(k=>f[k]=k==='valor'?(+$('#n_valor').value||0):k==='instagram'?igN($('#n_'+k).value):$('#n_'+k).value.trim());f.dono=$('#n_dono').value;
   if(!f.nome&&!f.empresa){toast('Informe ao menos o nome ou a empresa');return}
   const l=await createLead(f);const auto=$('#n_auto').checked;e.target.reset();$('#paste').value='';modal(false);go(l.id);
   if(auto)qualify(l.id).then(()=>toast('Lead qualificado pela IA')).catch(aiErr);
 });
 const csvCell=v=>{v=String(v??'');return /[",;\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
-$('#bCsv').onclick=async()=>{const cols=['nome','empresa','cargo','segmento','email','telefone','cidade','origem','valor','status','score','temp','dono','proximaAcao','proximaData'];const txt=[cols.join(','),...lvRows().map(l=>cols.map(c=>csvCell(c==='status'?LBL[l.status||'novo']:c==='dono'?nm(l.dono):l[c])).join(','))].join('\n');try{await navigator.clipboard.writeText(txt);toast('CSV copiado, cole numa planilha')}catch(e){toast('Não foi possível copiar')}};
+$('#bCsv').onclick=async()=>{const cols=['empresa','telefone','email','instagram','nome','cargo','segmento','cidade','origem','valor','status','score','temp','dono','proximaAcao','proximaData'];const txt=[cols.join(','),...lvRows().map(l=>cols.map(c=>csvCell(c==='status'?LBL[l.status||'novo']:c==='dono'?nm(l.dono):l[c])).join(','))].join('\n');try{await navigator.clipboard.writeText(txt);toast('CSV copiado, cole numa planilha')}catch(e){toast('Não foi possível copiar')}};
 function parseCSV(t){const first=t.split('\n')[0],sep=(first.match(/;/g)||[]).length>(first.match(/,/g)||[]).length?';':',';const rows=[];let r=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}else if(c==='"')q=true;else if(c===sep){r.push(f);f=''}else if(c==='\n'){r.push(f);rows.push(r);r=[];f=''}else if(c!=='\r')f+=c}if(f||r.length){r.push(f);rows.push(r)}return rows.filter(x=>x.some(v=>v.trim()))}
 const nz=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z]/g,'');
-const MAP={nome:'nome',contato:'nome',name:'nome',responsavel:'nome',empresa:'empresa',company:'empresa',negocio:'empresa',cargo:'cargo',email:'email',telefone:'telefone',whatsapp:'telefone',celular:'telefone',phone:'telefone',fone:'telefone',segmento:'segmento',setor:'segmento',cidade:'cidade',bairro:'cidade',regiao:'cidade',origem:'origem',fonte:'origem',canal:'origem',valor:'valor',ticket:'valor',site:'site',instagram:'site',interesse:'interesse',observacao:'interesse',obs:'interesse'};
+const MAP={nome:'nome',contato:'nome',name:'nome',responsavel:'nome',empresa:'empresa',company:'empresa',negocio:'empresa',cargo:'cargo',email:'email',telefone:'telefone',whatsapp:'telefone',celular:'telefone',phone:'telefone',fone:'telefone',segmento:'segmento',setor:'segmento',cidade:'cidade',bairro:'cidade',regiao:'cidade',origem:'origem',fonte:'origem',canal:'origem',valor:'valor',ticket:'valor',site:'site',instagram:'instagram',insta:'instagram',perfil:'instagram',interesse:'interesse',observacao:'interesse',obs:'interesse'};
 $('#csvFile').onchange=async e=>{const f=e.target.files[0];if(f)$('#csvIn').value=await f.text()};
 $('#bImportGo').onclick=async()=>{
   const rows=parseCSV($('#csvIn').value.trim());if(rows.length<2){$('#importMsg').textContent='Preciso do cabeçalho e de ao menos uma linha.';return}
-  const keys=rows[0].map(h=>MAP[nz(h)]);if(!keys.some(Boolean)){$('#importMsg').textContent='Não reconheci as colunas. Use nomes como nome, empresa, email, telefone.';return}
+  const keys=rows[0].map(h=>MAP[nz(h)]);if(!keys.some(Boolean)){$('#importMsg').textContent='Não reconheci as colunas. Use nomes como empresa, telefone, email, instagram, nome.';return}
   const b=$('#bImportGo');b.disabled=true;let n=0;
-  for(const r of rows.slice(1)){const f={dono:myId==='local'?'':myId};keys.forEach((k,i)=>{if(k&&r[i]?.trim())f[k]=k==='valor'?(+String(r[i]).replace(/[^\d,.-]/g,'').replace(/\.(?=\d{3})/g,'').replace(',','.')||0):r[i].trim()});if(!f.nome&&!f.empresa)continue;if(!ORIGENS.includes(f.origem))f.origem='Outro';await createLead(f,'Importado por planilha');n++;$('#importMsg').textContent=n+' importados…'}
-  b.disabled=false;$('#importMsg').textContent=n+' leads importados com você de proprietário.';$('#csvIn').value='';$('#csvFile').value='';
+  for(const r of rows.slice(1)){const f={dono:$('#csvDono').value};keys.forEach((k,i)=>{if(k&&r[i]?.trim())f[k]=k==='valor'?(+String(r[i]).replace(/[^\d,.-]/g,'').replace(/\.(?=\d{3})/g,'').replace(',','.')||0):k==='instagram'?igN(r[i]):r[i].trim()});if(!f.nome&&!f.empresa)continue;if(!ORIGENS.includes(f.origem))f.origem='Outro';await createLead(f,'Importado por planilha');n++;$('#importMsg').textContent=n+' importados…'}
+  b.disabled=false;$('#importMsg').textContent=n+(n===1?' lead importado.':' leads importados.');$('#csvIn').value='';$('#csvFile').value='';
 };
 
 /* ---------- ICP ---------- */
 const I=['oferta','icp','ticket','regiao','nao','tom'];
 function fillIcp(){for(const k of I){const el=$('#i_'+k);if(el&&document.activeElement!==el)el.value=icp[k]??''}}
 $('#icpForm').addEventListener('submit',async e=>{e.preventDefault();icp=Object.fromEntries(I.map(k=>[k,$('#i_'+k).value.trim()]));icp.atualizadoPor=myId;icp.atualizado=Date.now();const{error}=await sb.from('config').upsert({chave:'icp',valor:icp,atualizado_por:myId,atualizado:Date.now()});$('#icpMsg').textContent=error?'Não salvou: '+error.message:'Salvo para a equipe.'});
+const mIcp=o=>{$('#mIcp').hidden=!o;$('#shade').hidden=!o;if(o){fillIcp();$('#icpMsg').textContent='';$('#i_oferta').focus()}};
+$('#bIcp').onclick=()=>mIcp(true);$('[data-icpx]').onclick=()=>mIcp(false);$('#shade').addEventListener('click',()=>mIcp(false));addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#mIcp').hidden)mIcp(false)});
+
+/* ---------- distribuição de leads ---------- */
+$('#distForm').addEventListener('change',()=>{distSujo=true;$('#distMsg').textContent='Ainda não salvo.';if(['rodizio','carga'].includes($('input[name=dmodo]:checked')?.value)&&!$('#distLista input:checked'))$$('#distLista input').forEach(c=>c.checked=true);rDist()});
+$('#distForm').addEventListener('submit',async e=>{e.preventDefault();if(!admin)return;
+  const modo=$('input[name=dmodo]:checked')?.value||'manual',pessoas=$$('#distLista input:checked').map(c=>c.value),v={modo,pessoas,fixo:$('#distFixo').value};
+  if(['rodizio','carga'].includes(modo)&&!pessoas.length){$('#distMsg').textContent='Marque pelo menos uma pessoa.';return}
+  const{error}=await sb.from('config').upsert({chave:'distribuicao',valor:v,atualizado_por:myId,atualizado:Date.now()});
+  if(error){$('#distMsg').textContent='Não salvou: '+error.message;return}
+  dist=v;distSujo=false;$('#distMsg').textContent='Salvo. Vale para os próximos leads.';schedule()});
+$('#distAgora').onclick=async()=>{const b=$('#distAgora');b.disabled=true;const{data,error}=await sb.rpc('distribuir_sem_dono');b.disabled=false;if(error){toast('Não distribuiu: '+error.message);return}toast(data+(data===1?' lead distribuído':' leads distribuídos'));load()};
 $('#clearEx').onclick=async()=>{const b=$('#clearEx');if(!b.dataset.arm){b.dataset.arm=1;b.textContent='Confirmar remoção';return}delete b.dataset.arm;b.textContent='Remover exemplos';const ex=L().filter(l=>l.exemplo);for(const l of ex){for(const t of tasksOf(l.id))await remove('tarefas',t.id);for(const n of notesOf(l.id))await remove('notas',n.id);for(const a of actsOf(l.id))await remove('atividades',a.id);await remove('leads',l.id)}toast(ex.length+' exemplos removidos')};
 
 /* ---------- IA ---------- */
 function ctx(){if(!I.some(k=>icp[k]))return'OFERTA E CLIENTE IDEAL: ainda não preenchidos. Avalie de forma genérica para venda B2B de serviços a pequenos negócios e diga na justificativa que preencher o cliente ideal melhora a nota.';return `OFERTA: ${icp.oferta||'—'}\nCLIENTE IDEAL: ${icp.icp||'—'}\nTICKET MÉDIO: ${icp.ticket?brl(icp.ticket):'—'}\nREGIÃO: ${icp.regiao||'—'}\nDESQUALIFICAR QUANDO: ${icp.nao||'—'}\nTOM DE VOZ: ${icp.tom||'próximo e direto'}`}
-function leadText(id){const l=norm(S.leads[id]);const base=[['Tipo',isLead(l)?'Lead':'Oportunidade'],['Etapa',LBL[stageOf(l)]],['Contato',l.nome],['Empresa',l.empresa],['Cargo',l.cargo],['Segmento',l.segmento],['Cidade',l.cidade],['Origem',l.origem],['Valor estimado',l.valor?brl(l.valor):''],['Interesse',l.interesse],['Próxima ação',l.proximaAcao]].filter(x=>x[1]).map(x=>x[0]+': '+x[1]).join('\n');
+function leadText(id){const l=norm(S.leads[id]);const base=[['Tipo',isLead(l)?'Lead':'Oportunidade'],['Etapa',LBL[stageOf(l)]],['Empresa',l.empresa],['Instagram',l.instagram],['Contato',l.nome],['Cargo',l.cargo],['Segmento',l.segmento],['Cidade',l.cidade],['Origem',origemN(l.origem)],['Respostas no site',String(doSite(l)?.resumo||'').slice(0,3000)],['Valor estimado',l.valor?brl(l.valor):''],['Interesse',l.interesse],['Próxima ação',l.proximaAcao]].filter(x=>x[1]).map(x=>x[0]+': '+x[1]).join('\n');
   const acts=actsOf(id).slice(0,12).map(a=>'- '+fmtT(a.t)+' '+({ligacao:'Chamada ('+a.resultado+')',mensagem:'Mensagem '+(a.canal||''),ia:'Qualificação IA',etapa:'Etapa',conversao:'Conversão',ganho:'Ganho',perda:'Perda',tarefa:'Tarefa concluída',criacao:'Criação',dono:'Troca de dono'}[a.tipo]||a.tipo)+': '+String(a.texto||'').slice(0,300)).join('\n');
   const ns=notesOf(id).slice(0,6).map(n=>'- '+(n.titulo||'Anotação')+': '+String(n.corpo||'').slice(0,600)).join('\n');
   return base+(acts?'\nHISTÓRICO:\n'+acts:'')+(ns?'\nANOTAÇÕES DA EQUIPE:\n'+ns:'')}
 const ai={
-  async json(prompt,o){const r=await fetch('/api/ia',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({mode:'json',prompt,webSearch:!!o?.webSearch})});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.erro||('Erro '+r.status));return j},
+  async json(prompt,o){const r=await fetch('/api/ia',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({mode:'json',prompt})});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.erro||('Erro '+r.status));return j},
   async stream(prompt,o){const r=await fetch('/api/ia',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({mode:'text',prompt}),signal:o?.signal});if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.erro||('Erro '+r.status))}const rd=r.body.getReader(),dec=new TextDecoder();let t='';for(;;){const{done,value}=await rd.read();if(done)break;t+=dec.decode(value,{stream:true});o?.onText?.({text:t})}return{text:t}}
 };
 const sample=ai;
@@ -345,7 +380,8 @@ async function qualify(id){
   const l=norm(S.leads[id]),lead=isLead(l),opts=lead?'"novo", "contato", "qualificado" ou "desqualificado"':'"diagnostico", "proposta" ou "negociacao"';
   const q=await ai.json(`Você é um SDR sênior que qualifica leads B2B no Brasil. Qualifique o registro abaixo pelo critério BANT e pela aderência ao cliente ideal, usando também o histórico de chamadas e as anotações da equipe.\n\n${ctx()}\n\nREGISTRO:\n${leadText(id)}\n\nResponda apenas JSON válido, em português: {"score": inteiro 0-100, "temperatura": "quente" se 70+, "morno" se 40-69, "frio" abaixo, "resumo": "até 2 frases", "bant": {"orcamento":"...","autoridade":"...","necessidade":"...","prazo":"..."}, "dores": ["até 3"], "objecoes": ["até 3"], "faltaPerguntar": ["até 3 perguntas"], "proximaAcao": "ação concreta e curta, verbo no infinitivo", "prazoDias": inteiro 0-14, "etapaSugerida": ${opts}, "justificativa": "por que essa nota, citando os dados"}. Onde faltar dado, escreva "não informado" e reduza a nota. Não invente fatos.`,{modelTier:'default'});
   const sc=Math.max(0,Math.min(100,Math.round(+q.score||0))),tp=['quente','morno','frio'].includes(q.temperatura)?q.temperatura:tempOf(sc);
-  await touch(id,{score:sc,temp:tp,ia:{...q,score:sc,temperatura:tp},proximaAcao:q.proximaAcao||l.proximaAcao||'',proximaData:plusDays(q.prazoDias??2),qualificadoPor:myId,qualificadoEm:Date.now()});
+  const site=doSite(l);// a qualificação não apaga o que a pessoa respondeu no site nem o consentimento
+  await touch(id,{score:sc,temp:tp,ia:{...q,score:sc,temperatura:tp,...(site?{site}:{})},proximaAcao:q.proximaAcao||l.proximaAcao||'',proximaData:plusDays(q.prazoDias??2),qualificadoPor:myId,qualificadoEm:Date.now()});
   await act(id,'ia',q.resumo||'',{score:sc});
 }
 $('#bQual').onclick=()=>busy($('#bQual'),()=>qualify(cur).then(()=>{tab('ia');toast('Qualificação atualizada')}));
@@ -361,7 +397,7 @@ $('#bMsgCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('#msg
 $('#bMsgLog').onclick=async()=>{const id=cur,l=norm(S.leads[id]);await act(id,'mensagem',$('#msgOut').textContent.slice(0,1500),{canal:$('#m_canal').value,objetivo:$('#m_obj').value});if(isLead(l)&&(l.status||'novo')==='novo'){await touch(id,{status:'contato'});await act(id,'etapa','Status: Novo → Em contato')}else await touch(id);$('#bMsgLog').hidden=true;toast('Registrado no histórico')};
 $('#bExtract').onclick=()=>busy($('#bExtract'),async()=>{
   const t=$('#paste').value.trim();if(!t){toast('Cole um texto primeiro');return}
-  const r=await ai.json(`Extraia os dados de um lead comercial do texto abaixo (conversa, e-mail, bio de perfil, cartão ou anotação). Responda apenas JSON com as chaves: nome, empresa, cargo, segmento, email, telefone, cidade, site, origem (uma destas: ${ORIGENS.join(', ')}), valor (número em reais, 0 se não houver), interesse (uma frase sobre o que a pessoa quer). Use "" quando o texto não disser. Não invente.\n\nTEXTO:\n"""${t.slice(0,6000)}"""`,{modelTier:'quick'});
+  const r=await ai.json(`Extraia os dados de um lead comercial do texto abaixo (conversa, e-mail, bio de perfil, cartão ou anotação). Responda apenas JSON com as chaves: empresa, telefone, email, instagram (só o @perfil), nome, cargo, segmento, cidade, site, origem (uma destas: ${ORIGENS.join(', ')}), valor (número em reais, 0 se não houver), interesse (uma frase sobre o que a pessoa quer). Use "" quando o texto não disser. Não invente.\n\nTEXTO:\n"""${t.slice(0,6000)}"""`,{modelTier:'quick'});
   NF.forEach(k=>{if(r?.[k]!==undefined&&r[k]!==null&&r[k]!=='')$('#n_'+k).value=k==='origem'?(ORIGENS.includes(r[k])?r[k]:'Outro'):String(r[k])});
   mtab('manual');toast('Confira os dados e salve');
 });
@@ -379,18 +415,6 @@ $('#bBulk').onclick=async()=>{const b=$('#bBulk'),p=$('#bulkProg');if(b.dataset.
   const todo=L().filter(l=>openLeadR(l)&&typeof l.score!=='number');if(!todo.length){toast('Todos os leads abertos já têm nota');return}
   bulkStop=false;b.dataset.run=1;b.textContent='Parar';p.hidden=false;let i=0;
   try{for(const l of todo){if(bulkStop)break;p.textContent=`Qualificando ${i+1} de ${todo.length}: ${title(l)}`;await qualify(l.id);i++}p.textContent=i+' leads qualificados.'}catch(e){aiErr(e);p.textContent='Parou depois de '+i+' leads.'}finally{delete b.dataset.run;b.textContent='Qualificar sem nota'}};
-let prosCache=[];
-$('#proForm').addEventListener('submit',e=>{e.preventDefault();const b=$('#bPros');busy(b,async()=>{
-  const seg=$('#p_seg').value.trim()||icp.icp||'',reg=$('#p_reg').value.trim()||icp.regiao||'';if(!seg){toast('Diga que tipo de empresa buscar');return}
-  $('#proOut').innerHTML='<p class="mute">Pesquisando na web…</p>';
-  const r=await ai.json(`Pesquise na web e liste até ${$('#p_n').value} empresas reais do tipo "${seg}"${reg?' em '+reg:''}${$('#p_sig').value.trim()?', de preferência com este sinal: '+$('#p_sig').value.trim():''}.\nOferta de quem vai prospectar: ${icp.oferta||'serviços para pequenos negócios'}.\nInclua apenas negócios (não pessoas físicas) e apenas dados públicos publicados pelo próprio negócio ou em diretórios de empresas. Não inclua nomes de funcionários nem contatos pessoais.\nResponda apenas JSON: {"empresas":[{"empresa":"nome","segmento":"...","cidade":"bairro e cidade","canal":"canal público do negócio (site, Instagram ou telefone comercial) se encontrado","url":"https:// da página onde encontrou","motivo":"por que combina, até 20 palavras"}]}. Não invente empresas: se achar menos, devolva menos.`,{webSearch:true,modelTier:'default'});
-  prosCache=(r?.empresas||[]).filter(x=>x?.empresa);
-  $('#proOut').innerHTML=prosCache.map((x,i)=>`<div class="pro"><b>${esc(x.empresa)}</b><span class="mute">${esc([x.segmento,x.cidade].filter(Boolean).join(' · '))}</span><span>${esc(x.motivo)}</span>${x.canal?`<span class="small">${esc(x.canal)}</span>`:''}${/^https:\/\//.test(x.url||'')?`<a class="small" href="${esc(x.url)}" target="_blank" rel="noopener">Fonte</a>`:''}<button class="btn" data-i="${i}" type="button">Criar lead</button></div>`).join('')||'<p class="mute">Nada encontrado. Tente outra região ou um segmento mais amplo.</p>';
-})});
-$('#proOut').addEventListener('click',async e=>{const b=e.target.closest('button[data-i]');if(!b)return;const x=prosCache[+b.dataset.i];if(!x)return;
-  await createLead({empresa:x.empresa,segmento:x.segmento||'',cidade:x.cidade||'',origem:'Prospecção IA',site:/^https:\/\//.test(x.url||'')?x.url:'',interesse:x.motivo||'',telefone:/\d{8}/.test((x.canal||'').replace(/\D/g,''))?x.canal:'',valor:+icp.ticket||0,dono:myId==='local'?'':myId},'Prospecção com IA. Canal: '+(x.canal||'não encontrado')+(x.url?' · Fonte: '+x.url:''));
-  b.disabled=true;b.textContent='Criado';});
-
 /* ---------- convites ---------- */
 async function loadConvites(){if(!admin)return;const{data}=await sb.from('convites').select('*').order('criado',{ascending:false});convites=data||[];rInv()}
 function rInv(){$('#inviteBox').hidden=!admin;if(!admin)return;$('#invList').innerHTML=convites.map(c=>`<li><div style="flex:1"><b>${esc(c.email)}</b> · ${c.papel==='admin'?'Administrador':'Vendedor'}<small>${c.usado?'Cadastro feito em '+fmtT(c.usado):'Aguardando cadastro'}</small></div>${c.usado?'':`<div class="row"><button class="btn" type="button" data-copy="${esc(c.email)}">Copiar link</button><button class="link" type="button" data-cancel="${esc(c.email)}" style="color:var(--bad)">Cancelar</button></div>`}</li>`).join('')||'<li class="mute">Nenhum convite ainda.</li>'}
@@ -401,16 +425,17 @@ $('#invList').addEventListener('click',async e=>{const c=e.target.closest('[data
 
 /* ---------- carga e tempo real ---------- */
 new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document.body,{childList:true,subtree:true});
+function config(c){if(c?.chave==='icp'){icp=c.valor||{};fillIcp()}else if(c?.chave==='distribuicao'){dist={modo:'manual',pessoas:[],...c.valor}}}
 async function load(){
   for(const t of COLS){const{data,error}=await sb.from(t).select('*').limit(10000);if(error){status('Erro ao ler '+t+': '+error.message);continue}S[t]=Object.fromEntries(data.map(r=>{const o=fromDb(r);return[o.id,o]}));loaded[t]=true}
-  const{data:c}=await sb.from('config').select('*').eq('chave','icp').maybeSingle();if(c?.valor){icp=c.valor;fillIcp()}
+  const{data:cs}=await sb.from('config').select('*').in('chave',['icp','distribuicao']);for(const c of cs||[])config(c)
   if(COLS.every(t=>loaded[t]))status('');schedule();
 }
 document.body.classList.remove('noai');
 route();status('Carregando…');load();loadConvites();
 const ch=sb.channel('crm-'+myId);
 COLS.forEach(t=>ch.on('postgres_changes',{event:'*',schema:'public',table:t},p=>{if(p.eventType==='DELETE'){if(p.old?.id)delete S[t][p.old.id]}else{const o=fromDb(p.new);S[t][o.id]=o}schedule()}));
-ch.on('postgres_changes',{event:'*',schema:'public',table:'config'},p=>{if(p.new?.chave==='icp'){icp=p.new.valor||{};fillIcp()}});
+ch.on('postgres_changes',{event:'*',schema:'public',table:'config'},p=>{config(p.new);schedule()});
 ch.subscribe();
 addEventListener('focus',()=>{if(Date.now()-(load.t||0)>60000){load.t=Date.now();load()}});
 return()=>{sb.removeChannel(ch)};
