@@ -13,7 +13,7 @@ const LBL={novo:'Novo',contato:'Em contato',qualificado:'Qualificado',desqualifi
 const ORIGENS=['WhatsApp','Instagram','Indicação','Site','LinkedIn','Evento','Ligação','E-mail','Outro'];
 const FD=[['empresa','Nome da empresa'],['telefone','Telefone','tel'],['email','E-mail','email'],['instagram','Instagram'],['nome','Nome do contato'],['cargo','Cargo'],['segmento','O que faz'],['cidade','Cidade ou bairro'],['site','Site'],['origem','Origem','origem'],['temp','Temperatura','temp'],['valor','Valor estimado (R$)','number'],['dataFechamento','Previsão de fechamento','date'],['proximaAcao','Próxima ação'],['proximaData','Para quando','date'],['interesse','O que a pessoa procura','area']];
 const NF=['empresa','telefone','email','instagram','nome','cargo','segmento','cidade','site','origem','temp','valor','interesse'];
-const TEMPS=[['','Não definida'],['quente','Quente'],['morno','Morno'],['frio','Frio']];
+const TEMPS=[['','Automática'],['quente','Quente'],['morno','Morno'],['frio','Frio'],['junk','Junk']];
 const COLS=['leads','atividades','tarefas','notas','membros'];
 const S={leads:{},atividades:{},tarefas:{},notas:{},membros:{}};
 let dist={modo:'manual',pessoas:[]},distSujo=false,loaded={},localMode=false,convites=[];const myId=me;
@@ -49,9 +49,27 @@ const doSite=l=>l.ia?.site||(l.ia?.fonte==='diagnostico_site'?l.ia:null);
 const igN=v=>{v=String(v||'').trim();if(!v)return'';const m=v.match(/instagram\.com\/([a-z0-9._]+)/i);if(m)return'@'+m[1].toLowerCase();return/^@?[a-z0-9._]{1,30}$/i.test(v)?'@'+v.replace(/^@/,'').toLowerCase():v};
 const igA=v=>{const u=igN(v);return/^@[a-z0-9._]+$/.test(u)?`<a href="https://www.instagram.com/${u.slice(1)}/" target="_blank" rel="noopener">${esc(u)}</a>`:esc(v||'')};
 const mailA=v=>/^[^\s@]+@[^\s@]+$/.test(v||'')?`<a href="mailto:${esc(v)}">${esc(v)}</a>`:esc(v||'');
-const telA=v=>{const d=String(v||'').replace(/\D/g,''),n=d.length>=10&&d.length<=11?'55'+d:d,m=n.match(/^55(\d{2})(\d{4,5})(\d{4})$/),t=m?`(${m[1]}) ${m[2]}-${m[3]}`:v;return n.length>=12?`<a href="https://wa.me/${n}" target="_blank" rel="noopener">${esc(t)}</a>`:esc(v||'')};
-const tempN={quente:'Quente',morno:'Morno',frio:'Frio'};
-const tempTag=l=>tempN[l.temp]?`<span class="sc ${l.temp}">${tempN[l.temp]}</span>`:'';
+const telA=v=>{const d=String(v||'').replace(/\D/g,'');if(/^0[38]00/.test(d))return`<a href="tel:${d}">${esc(v)}</a>`;const n=d.length>=10&&d.length<=11?'55'+d:d,m=n.match(/^55(\d{2})(\d{4,5})(\d{4})$/),t=m?`(${m[1]}) ${m[2]}-${m[3]}`:v;return n.length>=12?`<a href="https://wa.me/${n}" target="_blank" rel="noopener">${esc(t)}</a>`:esc(v||'')};
+const tempN={quente:'Quente',morno:'Morno',frio:'Frio',junk:'Junk'};
+// Temperatura automática: conta os canais que funcionam (celular, e-mail e Instagram). A escolha feita à mão sempre vale mais.
+const sinais=l=>({nome:!!title2(l),cel:/^\d{2}9\d{8}$/.test(fone(l.telefone)),fixo:fone(l.telefone).length>=10&&!/^\d{2}9\d{8}$/.test(fone(l.telefone)),email:/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(l.email||''),insta:/^@[a-z0-9._]+$/.test(igN(l.instagram))});
+const title2=l=>(l.empresa||l.nome||'').trim();
+let rep=new Map();
+function achaRepetidos(){rep=new Map();const g=new Map(),pai=new Map(),cor=id=>{while(pai.get(id)!==id)id=pai.get(id);return id},ls=L().filter(isLead);
+  for(const l of ls){pai.set(l.id,l.id);const t=fone(l.telefone).length>=10?fone(l.telefone):'',i=igN(l.instagram),n=title2(l).toLowerCase();
+    for(const k of [t&&i&&t+i,t&&n&&t+n,i&&n&&i+n])if(k){if(g.has(k))pai.set(cor(l.id),cor(g.get(k)));else g.set(k,l.id)}}
+  const nota=l=>{const s=sinais(l);return (S.atividades&&trab.has(l.id)?10:0)+(stageOf(l)!=='novo'?10:0)+(/^site\b/i.test(l.origem||'')?5:0)+s.cel+s.email+s.insta},trab=new Set(Object.values(S.atividades).filter(a=>a.tipo!=='criacao'&&a.tipo!=='dono').map(a=>a.leadId)),fam=new Map();
+  for(const l of ls){const c=cor(l.id);fam.has(c)?fam.get(c).push(l):fam.set(c,[l])}
+  for(const f of fam.values())if(f.length>1){f.sort((a,b)=>nota(b)-nota(a)||(a.criado||0)-(b.criado||0)||(a.id<b.id?-1:1));for(const l of f.slice(1))rep.set(l.id,f[0].id)}}
+function auto(l){const s=sinais(l);if(/^site\b/i.test(l.origem||''))return'quente';if(!s.nome||!(s.cel||s.fixo||s.email||s.insta)||rep.has(l.id))return'junk';return s.cel&&s.email&&s.insta?'quente':s.cel&&(s.email||s.insta)?'morno':'frio'}
+const temp=l=>tempN[l.temp]?l.temp:isLead(l)?auto(l):'';
+const ehJunk=l=>isLead(l)&&temp(l)==='junk';
+const juntar=a=>a.length>1?a.slice(0,-1).join(', ')+' e '+a[a.length-1]:a[0]||'';
+function porque(l){const s=sinais(l),tem=[s.cel&&'celular',s.fixo&&'telefone fixo',s.email&&'e-mail',s.insta&&'Instagram'].filter(Boolean),falta=[!s.nome&&'nome',!s.cel&&'celular',!s.email&&'e-mail',!s.insta&&'Instagram'].filter(Boolean);
+  if(/^site\b/i.test(l.origem||''))return'Pediu contato pelo site.';
+  if(rep.has(l.id))return`Repetido de <a href="#r-${esc(rep.get(l.id))}">${esc(title(S.leads[rep.get(l.id)]||{}))}</a>, que está mais completo ou chegou antes.`;
+  return(tem.length?'Tem '+juntar(tem)+'.':'Não tem nenhum contato que funcione.')+(falta.length?' Falta '+juntar(falta)+'.':' Cadastro completo.')}
+const tempTag=l=>{const t=temp(l);return t?`<span class="sc ${t}">${t==='junk'&&!l.temp&&rep.has(l.id)?'Repetido':tempN[t]}</span>`:''};
 const fone=v=>{const d=String(v||'').replace(/\D/g,'');return d.length>=12&&d.startsWith('55')?d.slice(2):d};
 const igual=f=>L().find(l=>(fone(f.telefone).length>=10&&fone(l.telefone)===fone(f.telefone))||(f.email&&l.email&&l.email.toLowerCase()===f.email.toLowerCase())||(f.instagram&&igN(l.instagram)===igN(f.instagram)));
 const nm=id=>!id?'Sem responsável':(S.membros[id]?.nome||S.membros[id]?.email?.split('@')[0]||(id===myId?'Você':'Colega'));
@@ -99,7 +117,7 @@ const go=id=>{location.hash='r-'+id};
 let rq=0;function schedule(){if(rq)return;rq=requestAnimationFrame(()=>{rq=0;render()})}
 function render(){
   $('#meName').textContent=myId==='local'?'Você':nm(myId);$('#meAv').textContent=myId==='local'?'?':ini(myId);
-  fillOwners();
+  fillOwners();achaRepetidos();
   ({inicio:rHome,leads:rLeads,oportunidades:rOpps,tarefas:rTasks,configuracoes:rConfig,record:rRecord}[view]||(()=>{}))();
   resolveNames();
 }
@@ -112,10 +130,10 @@ function fillOwners(){
 // Quem precisa de contato hoje: do próprio usuário ou ainda sem responsável, do mais urgente para o menos.
 function paraHoje(){
   const t=today(),falou=new Set(Object.values(S.atividades).filter(a=>a.tipo==='ligacao'||a.tipo==='mensagem').map(a=>a.leadId)),r=[];
-  for(const l of L()){if(!(openLeadR(l)||openOpp(l))||(l.dono&&l.dono!==myId))continue;
+  for(const l of L()){if(!(openLeadR(l)||openOpp(l))||(l.dono&&l.dono!==myId)||(ehJunk(l)&&!l.proximaData))continue;
     const dias=Math.floor((Date.now()-(l.atualizado||l.criado||Date.now()))/864e5);
     if(l.proximaData&&l.proximaData<t)r.push({l,p:0,late:1,t:'Atrasada desde '+fmtD(l.proximaData)+': '+(l.proximaAcao||'próxima ação')});
-    else if(isLead(l)&&(l.status||'novo')==='novo'&&!falou.has(l.id)&&!l.proximaData)r.push({l,p:l.temp==='quente'?1:3,t:(/^site/i.test(l.origem||'')?'Chegou pelo site':'Lead novo')+' e ainda não teve contato'});
+    else if(isLead(l)&&(l.status||'novo')==='novo'&&!falou.has(l.id)&&!l.proximaData)r.push({l,p:{quente:1,morno:3}[temp(l)]||3.5,t:(/^site/i.test(l.origem||'')?'Chegou pelo site':'Lead novo')+' e ainda não teve contato'});
     else if(l.proximaData===t)r.push({l,p:2,t:'Hoje: '+(l.proximaAcao||'próxima ação')});
     else if(openOpp(l)&&l.dataFechamento&&l.dataFechamento<t)r.push({l,p:2,late:1,t:'A previsão de fechamento era '+fmtD(l.dataFechamento)});
     else if(!l.proximaData&&dias>=7)r.push({l,p:4,t:'Parado há '+dias+' dias'})}
@@ -125,7 +143,7 @@ function rHome(){
   $('#kFc').textContent=brl(opps.reduce((s,o)=>s+(+o.valor||0)*(PROB[o.estagio]||0),0));
   $('#kPipe').textContent=brl(opps.reduce((s,o)=>s+(+o.valor||0),0));$('#kPipeN').textContent=opps.length+(opps.length===1?' oportunidade aberta':' oportunidades abertas');
   const won=ls.filter(l=>l.estagio==='ganho'&&(l.fechadoEm||0)>=ms);$('#kWon').textContent=brl(won.reduce((s,o)=>s+(+o.valor||0),0));$('#kWonN').textContent=won.length+(won.length===1?' venda':' vendas');
-  const ol=ls.filter(openLeadR);$('#kLeads').textContent=ol.length;$('#kLeadsN').textContent=ol.filter(l=>l.temp==='quente').length+' quentes · '+ol.filter(l=>!l.dono).length+' sem responsável';
+  const ol=ls.filter(l=>openLeadR(l)&&!ehJunk(l));$('#kLeads').textContent=ol.length;$('#kLeadsN').textContent=ol.filter(l=>temp(l)==='quente').length+' quentes · '+ol.filter(l=>!l.dono).length+' sem responsável';
   const ds=dayStart(),calls=acts.filter(a=>a.tipo==='ligacao'&&a.t>=ds);$('#kCalls').textContent=calls.length;{const n=calls.filter(a=>a.autor===myId).length;$('#kCallsN').textContent=n===1?'1 feita por você':n+' feitas por você'};
   const my=Object.values(S.tarefas).filter(t=>!t.feita&&t.dono===myId).sort((a,b)=>(a.data||'9')<(b.data||'9')?-1:1).slice(0,8);
   $('#hTasks').innerHTML=my.map(taskLi).join('')||'<li class="mute">Você não tem tarefas em aberto.</li>';
@@ -141,13 +159,14 @@ function rHome(){
 function verb(a){return{ligacao:'registrou uma ligação ('+(a.resultado||'').toLowerCase()+') com',mensagem:'escreveu por '+(a.canal||'mensagem')+' para',ia:'avaliou',etapa:'mudou a etapa de',conversao:'abriu uma oportunidade com',ganho:'vendeu '+brl(a.valor)+' para',perda:'marcou como perdida',tarefa:'concluiu uma tarefa de',criacao:'cadastrou',dono:a.texto==='Distribuição automática'?'distribuiu para '+nm(a.novoDono)+' o lead':'trocou o responsável de',nota:'anotou em'}[a.tipo]||'atualizou'}
 function taskLi(t){const l=S.leads[t.leadId];const late=t.data&&t.data<today()&&!t.feita;return `<li><input type="checkbox" data-tk="${esc(t.id)}" ${t.feita?'checked':''} aria-label="Concluir tarefa"><div><b>${esc(t.titulo)}</b>${l?` · <a href="#r-${esc(t.leadId)}">${esc(title(norm(l)))}</a>`:''}<br><span class="small ${late?'late':'mute'}">${t.data?(late?'Atrasada · ':'')+fmtD(t.data):'Sem data'} · ${esc(nm(t.dono))}</span></div></li>`}
 
+const vale=l=>openLeadR(l)&&!ehJunk(l),ORD={quente:0,morno:1,frio:2,junk:3};
 function lvRows(){
   const v=$('#lvSel').value,q=$('#lvQ').value.trim().toLowerCase();
-  return L().filter(isLead).filter(l=>({abertos:openLeadR(l),meus:openLeadR(l)&&l.dono===myId,quentes:openLeadR(l)&&l.temp==='quente',novos:openLeadR(l)&&(l.status||'novo')==='novo',site:openLeadR(l)&&/^site/i.test(l.origem||''),semdono:openLeadR(l)&&!l.dono,desq:l.status==='desqualificado',todos:true}[v]))
-   .filter(l=>!q||[l.empresa,l.telefone,l.email,l.instagram,l.nome,l.segmento,l.cidade,origemN(l.origem)].join(' ').toLowerCase().includes(q)).sort((a,b)=>(b.criado||0)-(a.criado||0));
+  return L().filter(isLead).filter(l=>({abertos:vale(l),meus:vale(l)&&l.dono===myId,quentes:openLeadR(l)&&temp(l)==='quente',mornos:openLeadR(l)&&temp(l)==='morno',frios:openLeadR(l)&&temp(l)==='frio',junk:openLeadR(l)&&ehJunk(l),novos:vale(l)&&(l.status||'novo')==='novo',site:openLeadR(l)&&/^site/i.test(l.origem||''),semdono:openLeadR(l)&&!l.dono,desq:l.status==='desqualificado',todos:true}[v]))
+   .filter(l=>!q||[l.empresa,l.telefone,l.email,l.instagram,l.nome,l.segmento,l.cidade,origemN(l.origem)].join(' ').toLowerCase().includes(q)).sort((a,b)=>ORD[temp(a)]-ORD[temp(b)]||(b.criado||0)-(a.criado||0));
 }
 function rLeads(){
-  const rows=lvRows();$('#lvCount').textContent=rows.length+(rows.length===1?' lead':' leads')+', do mais novo para o mais antigo';
+  const rows=lvRows();$('#lvCount').textContent=rows.length+(rows.length===1?' lead':' leads')+', dos mais quentes para os mais frios';const jk=L().filter(l=>openLeadR(l)&&ehJunk(l)).length;$('#lvJunk').hidden=!jk||!['abertos','meus','novos'].includes($('#lvSel').value);$('#lvJunk').textContent='Ver '+jk+' em junk';
   $('#lvBody').innerHTML=rows.map(l=>`<tr data-id="${esc(l.id)}"><td><a href="#r-${esc(l.id)}">${esc(title(l))}</a>${l.exemplo?'<span class="ex">exemplo</span>':''}<br><span class="small mute">${esc([l.empresa?l.nome:'',origemN(l.origem)].filter(Boolean).join(' · '))}</span></td><td style="white-space:nowrap">${telA(l.telefone)}</td><td class="quebra">${mailA(l.email)}</td><td class="quebra">${igA(l.instagram)}</td><td>${esc(LBL[l.status||'novo'])}</td><td>${tempTag(l)}</td><td>${esc(nm(l.dono))}</td><td>${esc(l.proximaAcao)}${l.proximaData?` <span class="${l.proximaData<today()?'late':'mute'}">(${fmtD(l.proximaData)})</span>`:''}</td></tr>`).join('')||'<tr><td colspan="8" class="mute">Nenhum lead aqui. Troque o filtro ou cadastre um novo.</td></tr>';
 }
 function opRows(){
@@ -193,8 +212,9 @@ function rRecord(){
   const raw=S.leads[cur];
   if(!raw){$('#rName').textContent=loaded.leads||localMode?'Contato não encontrado':'Carregando…';$('#rHl').innerHTML='';return}
   const l=norm(raw),lead=isLead(l);
-  const vo=$('#rVolta');vo.href=lead?'#leads':'#oportunidades';vo.textContent=lead?'‹ Leads':'‹ Oportunidades';$$('#rTemp button').forEach(b=>{b.classList.toggle('on',b.dataset.v===l.temp);b.setAttribute('aria-pressed',b.dataset.v===l.temp)});
-  $('#rType').textContent=lead?'Lead':'Oportunidade';$('#rName').textContent=title(l)+(l.nome&&l.empresa?' · '+l.nome:'');
+  const vo=$('#rVolta');vo.href=lead?'#leads':'#oportunidades';vo.textContent=lead?'‹ Leads':'‹ Oportunidades';$$('#rTemp button').forEach(b=>{b.classList.toggle('on',b.dataset.v===temp(l));b.setAttribute('aria-pressed',b.dataset.v===temp(l))});
+  $('#rTempPq').innerHTML=l.temp==='quente'&&/^site\b/i.test(l.origem||'')?'Pediu contato pelo site.':l.temp?`Escolhida pela equipe. ${lead?'<button class="link" type="button" id="tAuto">Voltar para a automática</button>':''}`:lead?'Automática. '+porque(l):'Escolha quando fizer sentido.';
+  $('#rType').textContent=lead?'Lead':'Oportunidade';$('#rName').textContent=title(l);
   $('#aConvert').hidden=!lead||l.status==='desqualificado';
   const id4=[['Empresa',esc(l.empresa||'—')],['Telefone',telA(l.telefone)||'—'],['E-mail',mailA(l.email)||'—'],['Instagram',igA(l.instagram)||'—']];
   const hl=lead?[...id4,['Origem',esc(origemN(l.origem)||'—')],['Responsável',esc(nm(l.dono))]]
@@ -212,13 +232,13 @@ function rRecord(){
   $('#rTasks').innerHTML=open.slice(0,6).map(t=>`<li><input type="checkbox" data-tk="${esc(t.id)}" aria-label="Concluir"><div><b>${esc(t.titulo)}</b><br><span class="small ${t.data&&t.data<today()?'late':'mute'}">${t.data?fmtD(t.data):'Sem data'} · ${esc(nm(t.dono))}</span></div></li>`).join('')||'<li class="mute small">Nenhuma.</li>';
   // detalhes
   if(!editing){
-    $('#dView').innerHTML=FD.filter(([k])=>lead?k!=='dataFechamento':true).map(([k,n,t])=>{let v=l[k];if(t==='number')v=v?brl(v):'';else if(t==='temp')v=tempN[v]||'';else if(t==='date')v=fmtD(v);else if(t==='origem')v=origemN(v);const link=k==='telefone'?telA(v):k==='email'?mailA(v):k==='instagram'?igA(v):k==='site'&&/^https:\/\//.test(v||'')?`<a href="${esc(v)}" target="_blank" rel="noopener">${esc(v)}</a>`:esc(v||'');return `<div class="${t==='area'?'w':''}"><dt>${n}</dt><dd>${link||'<span class="mute">—</span>'}</dd></div>`}).join('')+(l.motivoPerda?`<div class="w"><dt>Motivo</dt><dd>${esc(l.motivoPerda)}</dd></div>`:'');
+    $('#dView').innerHTML=FD.filter(([k])=>lead?k!=='dataFechamento':true).map(([k,n,t])=>{let v=l[k];if(t==='number')v=v?brl(v):'';else if(t==='temp')v=tempN[temp(l)]||'';else if(t==='date')v=fmtD(v);else if(t==='origem')v=origemN(v);const link=k==='telefone'?telA(v):k==='email'?mailA(v):k==='instagram'?igA(v):k==='site'&&/^https:\/\//.test(v||'')?`<a href="${esc(v)}" target="_blank" rel="noopener">${esc(v)}</a>`:esc(v||'');return `<div class="${t==='area'?'w':''}"><dt>${n}</dt><dd>${link||'<span class="mute">—</span>'}</dd></div>`}).join('')+(l.motivoPerda?`<div class="w"><dt>Motivo</dt><dd>${esc(l.motivoPerda)}</dd></div>`:'');
   }
   const st0=doSite(l);$('#siteBox').hidden=!st0?.resumo;$('#siteOut').textContent=st0?.resumo||'';
   $('#sysInfo').textContent=[l.criado?(l.criadoPor?'Cadastrado por '+nm(l.criadoPor):'Chegou pelo site')+' em '+fmtT(l.criado):'',l.convertidoEm?'Virou oportunidade com '+nm(l.convertidoPor)+' em '+fmtT(l.convertidoEm):'',l.atualizado?'Última mudança por '+autor(l.atualizadoPor)+' em '+fmtT(l.atualizado):''].filter(Boolean).join(' · ');
   // notas
   const ns=notesOf(l.id);$('#nCount').textContent=ns.length?'('+ns.length+')':'';
-  if(!editNote)$('#noteList').innerHTML=ns.map(n=>`<article class="nt" data-n="${esc(n.id)}"><b>${esc(n.titulo||'Sem título')}</b><p>${esc(n.corpo)}</p><small>Por ${esc(nm(n.autor))} em ${fmtT(n.t)}${n.editadoEm?' · editada por '+esc(nm(n.editadoPor))+' em '+fmtT(n.editadoEm):''}</small><div class="row"><button class="link" data-ne="${esc(n.id)}">Editar</button><button class="link" data-nd="${esc(n.id)}" style="color:var(--bad)">Excluir</button></div></article>`).join('')||'<p class="mute small">Ainda sem anotações. O que você escrever aqui, a equipe vê na hora.</p>';
+  if(!editNote)$('#noteList').innerHTML=ns.map(n=>`<article class="nt" data-n="${esc(n.id)}"><b>${esc(n.titulo||'Sem título')}</b><p>${esc(n.corpo)}</p><small>Por ${esc(autor(n.autor))} em ${fmtT(n.t)}${n.editadoEm?' · editada por '+esc(nm(n.editadoPor))+' em '+fmtT(n.editadoEm):''}</small><div class="row"><button class="link" data-ne="${esc(n.id)}">Editar</button><button class="link" data-nd="${esc(n.id)}" style="color:var(--bad)">Excluir</button></div></article>`).join('')||'<p class="mute small">Ainda sem anotações. O que você escrever aqui, a equipe vê na hora.</p>';
 }
 function actLi(a){
   const T={ligacao:['L','Ligação · '+(a.resultado||'')+(a.duracao?' · '+a.duracao+' min':'')],mensagem:['M','Mensagem por '+(a.canal||'outro canal')+' · '+(a.objetivo||'')],ia:['N','Avaliação'+(a.score!=null?' · nota '+a.score:'')],etapa:['E',a.texto],conversao:['O','Virou oportunidade'],ganho:['$','Venda · '+brl(a.valor)],perda:['X','Oportunidade perdida'],tarefa:['T','Tarefa concluída · '+(a.texto||'')],criacao:['+','Lead cadastrado'],dono:['R','Agora com '+nm(a.novoDono)]}[a.tipo]||['•',a.tipo];
@@ -278,6 +298,11 @@ function openClose(pre){
 }
 $('#rOwner').onchange=async e=>{const v=e.target.value;await touch(cur,{dono:v});await act(cur,'dono','',{novoDono:v});toast(v?'Agora com '+nm(v):'Ficou sem responsável')};
 $('#rTemp').addEventListener('click',async e=>{const b=e.target.closest('button[data-v]');if(!b||!cur)return;const v=S.leads[cur].temp===b.dataset.v?'':b.dataset.v;await touch(cur,{temp:v})});
+$('#rTempPq').addEventListener('click',e=>{if(e.target.closest('#tAuto')&&cur)touch(cur,{temp:''})});
+$('#lvJunk').onclick=()=>{$('#lvSel').value='junk';rLeads()};
+const mClasse=v=>{$('#mClasse').hidden=!v;$('#shade').hidden=!v;if(v)$('#mClasse [data-fc]').focus()};
+document.addEventListener('click',e=>{if(e.target.closest('[data-classe]'))mClasse(true);else if(e.target.closest('[data-fc]')||(e.target.id==='shade'&&!$('#mClasse').hidden))mClasse(false)});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#mClasse').hidden)mClasse(false)});
 
 // chamada, tarefa, notas
 $('#callForm').addEventListener('submit',async e=>{
@@ -352,16 +377,22 @@ $('#newForm').addEventListener('submit',async e=>{
   const l=await createLead(f);e.target.reset();modal(false);go(l.id);toast('Lead salvo');
 });
 const csvCell=v=>{v=String(v??'');return /[",;\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
-$('#bCsv').onclick=async()=>{const cols=['empresa','telefone','email','instagram','nome','cargo','segmento','cidade','origem','valor','status','temp','dono','proximaAcao','proximaData'];const txt=[cols.join(','),...lvRows().map(l=>cols.map(c=>csvCell(c==='status'?LBL[l.status||'novo']:c==='dono'?nm(l.dono):l[c])).join(','))].join('\n');try{await navigator.clipboard.writeText(txt);toast('Lista copiada. Cole em uma planilha.')}catch(e){toast('Não foi possível copiar')}};
+$('#bCsv').onclick=async()=>{const cols=['empresa','telefone','email','instagram','nome','cargo','segmento','cidade','origem','valor','status','temp','dono','proximaAcao','proximaData'];const txt=[cols.join(','),...lvRows().map(l=>cols.map(c=>csvCell(c==='status'?LBL[l.status||'novo']:c==='dono'?nm(l.dono):c==='temp'?tempN[temp(l)]:l[c])).join(','))].join('\n');try{await navigator.clipboard.writeText(txt);toast('Lista copiada. Cole em uma planilha.')}catch(e){toast('Não foi possível copiar')}};
 function parseCSV(t){const first=t.split('\n')[0],sep=(first.match(/;/g)||[]).length>(first.match(/,/g)||[]).length?';':',';const rows=[];let r=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}else if(c==='"')q=true;else if(c===sep){r.push(f);f=''}else if(c==='\n'){r.push(f);rows.push(r);r=[];f=''}else if(c!=='\r')f+=c}if(f||r.length){r.push(f);rows.push(r)}return rows.filter(x=>x.some(v=>v.trim()))}
 const nz=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z]/g,'');
 const MAP={nome:'nome',contato:'nome',name:'nome',responsavel:'nome',empresa:'empresa',company:'empresa',negocio:'empresa',cargo:'cargo',email:'email',telefone:'telefone',whatsapp:'telefone',celular:'telefone',phone:'telefone',fone:'telefone',segmento:'segmento',setor:'segmento',cidade:'cidade',bairro:'cidade',regiao:'cidade',origem:'origem',fonte:'origem',canal:'origem',valor:'valor',ticket:'valor',site:'site',instagram:'instagram',insta:'instagram',perfil:'instagram',interesse:'interesse',observacao:'interesse',obs:'interesse'};
+// Listas que trazem telefone, e-mail e Instagram juntos em uma coluna só: cada informação vai para o seu campo.
+function separa(f){const x=f.nome||'',T='\\(?\\d{2}\\)?\\s*\\d{4,5}-?\\d{4}',p=r=>(x.match(r)||[])[1];
+  if(!(new RegExp(T).test(x)||/0800\s*\d/.test(x)||/[^\s|]+@[^\s|]+\.[a-z]/i.test(x)||/instagram\s*@/i.test(x)))return f;
+  const tel=p(new RegExp('whats\\s?app\\s*:?\\s*('+T+')','i'))||p(/(\(?\d{2}\)?\s*9\d{4}-?\d{4})/)||p(new RegExp('('+T+')'))||p(/(0800[\s\d-]+\d)/),ma=p(/([\w.%+-]+@[\w-]+\.[\w.-]*[a-z])/i),ig=p(/instagram\s*:?\s*(@[\w.]+)/i);
+  f.telefone=f.telefone||tel||'';f.email=f.email||(ma||'').toLowerCase();f.instagram=f.instagram||igN((ig||'').replace(/\.$/,''));
+  if(/trinks|link|agregador|bio|ficha/i.test(x))f.interesse=[f.interesse,x].filter(Boolean).join('\n');f.nome='';return f}
 $('#csvFile').onchange=async e=>{const f=e.target.files[0];if(f)$('#csvIn').value=await f.text()};
 $('#bImportGo').onclick=async()=>{
   const rows=parseCSV($('#csvIn').value.trim());if(rows.length<2){$('#importMsg').textContent='Falta a linha com os nomes das colunas ou pelo menos um lead.';return}
   const keys=rows[0].map(h=>MAP[nz(h)]);if(!keys.some(Boolean)){$('#importMsg').textContent='Não reconheci as colunas. Use empresa, telefone, email, instagram e nome.';return}
   const b=$('#bImportGo');b.disabled=true;let n=0,rp=0;
-  for(const r of rows.slice(1)){const f={dono:$('#csvDono').value};keys.forEach((k,i)=>{if(k&&r[i]?.trim())f[k]=k==='valor'?(+String(r[i]).replace(/[^\d,.-]/g,'').replace(/\.(?=\d{3})/g,'').replace(',','.')||0):k==='instagram'?igN(r[i]):r[i].trim()});if(!f.nome&&!f.empresa)continue;if(igual(f)){rp++;continue}if(!ORIGENS.includes(f.origem))f.origem='Outro';await createLead(f,'Importado por planilha');n++;$('#importMsg').textContent=n+' importados…'}
+  for(const r of rows.slice(1)){const f={dono:$('#csvDono').value};keys.forEach((k,i)=>{if(k&&r[i]?.trim())f[k]=k==='valor'?(+String(r[i]).replace(/[^\d,.-]/g,'').replace(/\.(?=\d{3})/g,'').replace(',','.')||0):k==='instagram'?igN(r[i]):r[i].trim()});separa(f);if(!f.nome&&!f.empresa)continue;if(igual(f)){rp++;continue}if(!ORIGENS.includes(f.origem))f.origem='Outro';await createLead(f,'Importado por planilha');n++;$('#importMsg').textContent=n+' importados…'}
   b.disabled=false;$('#importMsg').textContent=n+(n===1?' lead importado':' leads importados')+(rp?' e '+rp+(rp===1?' repetido ignorado':' repetidos ignorados'):'')+'.';$('#csvIn').value='';$('#csvFile').value='';
 };
 
@@ -387,9 +418,11 @@ $('#invList').addEventListener('click',async e=>{const c=e.target.closest('[data
 /* ---------- carga e tempo real ---------- */
 new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document.body,{childList:true,subtree:true});
 function config(c){if(c?.chave==='distribuicao'){dist={modo:'manual',pessoas:[],...c.valor}}}
+// O banco entrega até 1.000 linhas por vez: busca em partes até acabar.
+async function tudo(t){const data=[];for(let i=0;;i+=1000){const r=await sb.from(t).select('*').order('id').range(i,i+999);if(r.error)return r;data.push(...r.data);if(r.data.length<1000)return{data,error:null}}}
 async function load(){
   {const{error}=await sb.from('leads').select('instagram').limit(1);bancoNovo=!(error&&(error.code==='42703'||/instagram/.test(error.message||'')))}
-  for(const t of COLS){const{data,error}=await sb.from(t).select('*').limit(10000);if(error){status('Não foi possível carregar os dados. Atualize a página. ('+error.message+')');continue}S[t]=Object.fromEntries(data.map(r=>{const o=fromDb(r);return[o.id,o]}));loaded[t]=true}
+  for(const t of COLS){const{data,error}=await tudo(t);if(error){status('Não foi possível carregar os dados. Atualize a página. ('+error.message+')');continue}S[t]=Object.fromEntries(data.map(r=>{const o=fromDb(r);return[o.id,o]}));loaded[t]=true}
   const{data:cs}=await sb.from('config').select('*').in('chave',['distribuicao']);for(const c of cs||[])config(c)
   if(COLS.every(t=>loaded[t]))status('');schedule();
 }

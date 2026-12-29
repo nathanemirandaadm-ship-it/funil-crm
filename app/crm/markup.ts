@@ -47,10 +47,10 @@ export const MARKUP = `
 <section class="view" data-view="leads" hidden>
   <div class="cab">
     <div class="lvt"><h1>Leads</h1><select id="lvSel" class="lvsel" aria-label="Quais leads mostrar">
-      <option value="abertos">Todos em aberto</option><option value="meus">Meus leads</option><option value="novos">Ainda sem contato</option><option value="quentes">Quentes</option><option value="site">Vindos do site</option><option value="semdono">Sem responsável</option><option value="desq">Descartados</option><option value="todos">Todos</option></select></div>
+      <option value="abertos">Todos em aberto</option><option value="meus">Meus leads</option><option value="novos">Ainda sem contato</option><option value="quentes">Quentes</option><option value="mornos">Mornos</option><option value="frios">Frios</option><option value="junk">Junk e repetidos</option><option value="site">Vindos do site</option><option value="semdono">Sem responsável</option><option value="desq">Descartados</option><option value="todos">Todos</option></select></div>
     <div class="row"><button class="btn brand" data-new>+ Novo lead</button><button class="btn" data-import>Importar planilha</button><button class="btn" id="bCsv">Copiar lista</button></div>
   </div>
-  <div class="lvbar"><span id="lvCount" class="small mute"></span><input id="lvQ" type="search" placeholder="Filtrar esta lista" aria-label="Filtrar esta lista"></div>
+  <div class="lvbar"><span class="small mute"><span id="lvCount"></span> <button class="link" type="button" id="lvJunk" hidden></button> <button class="link" type="button" data-classe>Como classificamos</button></span><input id="lvQ" type="search" placeholder="Filtrar esta lista" aria-label="Filtrar esta lista"></div>
   <div class="cardx tw"><table class="stack" id="lvTbl"><thead><tr><th>Empresa</th><th>Telefone</th><th>E-mail</th><th>Instagram</th><th>Etapa</th><th>Temperatura</th><th>Responsável</th><th>Próxima ação</th></tr></thead><tbody id="lvBody"></tbody></table></div>
 </section>
 
@@ -168,7 +168,7 @@ export const MARKUP = `
     </div>
     <aside class="side">
       <div class="cardx box"><h2>Responsável</h2><select id="rOwner" aria-label="Responsável"></select></div>
-      <div class="cardx box"><h2>Temperatura</h2><div class="seg temps" id="rTemp" role="group" aria-label="Temperatura"><button data-v="quente">Quente</button><button data-v="morno">Morno</button><button data-v="frio">Frio</button></div></div>
+      <div class="cardx box"><h2>Temperatura</h2><div class="seg temps" id="rTemp" role="group" aria-label="Temperatura"><button data-v="quente">Quente</button><button data-v="morno">Morno</button><button data-v="frio">Frio</button><button data-v="junk">Junk</button></div><p class="small mute tpq" id="rTempPq"></p><button class="link" type="button" data-classe>Como classificamos</button></div>
       <div class="cardx box"><h2>Tarefas em aberto <span id="rTkN" class="mute"></span></h2><ul id="rTasks" class="tlist"></ul></div>
     </aside>
   </div>
@@ -190,6 +190,17 @@ export const MARKUP = `
     <textarea id="csvIn" rows="6" aria-label="Linhas da planilha" placeholder="empresa,telefone,email,instagram,nome,segmento,cidade,origem,valor"></textarea>
     <label>Responsável pelos importados<select id="csvDono"></select></label>
     <div class="row"><button class="btn brand" id="bImportGo" type="button">Importar</button><span id="importMsg" class="small mute" role="status"></span></div>
+  </div>
+</div>
+<div class="modal" id="mClasse" hidden role="dialog" aria-modal="true" aria-labelledby="mcT">
+  <div class="mh"><h2 id="mcT">Como classificamos os leads</h2><button class="btn" data-fc aria-label="Fechar">✕</button></div>
+  <div class="mb classes">
+    <p>O CRM olha quantos canais de contato o lead tem e se eles funcionam: <b>celular ou WhatsApp</b>, <b>e-mail</b> e <b>Instagram</b>.</p>
+    <dl><div><dt><span class="sc quente">Quente</span></dt><dd>Nome, celular, e-mail e Instagram. Também quem pediu contato pelo site.</dd></div>
+    <div><dt><span class="sc morno">Morno</span></dt><dd>Nome, celular e mais um canal: e-mail ou Instagram.</dd></div>
+    <div><dt><span class="sc frio">Frio</span></dt><dd>Só um canal, ou sem celular: por exemplo, só telefone fixo ou 0800.</dd></div>
+    <div><dt><span class="sc junk">Junk</span></dt><dd>Sem nome, sem nenhum contato que funcione, ou repetido. Sai da lista de trabalho, mas não é apagado.</dd></div></dl>
+    <p>Quando você completa um dado, a temperatura muda sozinha. Depois de falar com a pessoa, escolha a temperatura à mão: a sua escolha sempre vale mais.</p>
   </div>
 </div>
 <div class="toast" id="toast" hidden role="status"></div>
