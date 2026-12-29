@@ -1,18 +1,16 @@
-# Nathan & Miranda CRM
+# Nova Visita
 
-CRM de vendas com IA para a equipe captar, qualificar e converter leads.
+CRM de vendas da equipe: leads, oportunidades, tarefas e distribuição de leads. Usa a identidade visual da Segunda Visita.
 
 - **Next.js 16** na Vercel
 - **Supabase**: banco Postgres, login e tempo real
 - **Acesso só por convite**, com **senha + app autenticador (2FA)** obrigatórios
-- **OpenAI** para qualificar leads (BANT), escrever mensagens e preparar ligações
 
 ## Segurança
 
 - Ninguém cria conta sem convite: um gatilho no banco recusa e-mails fora da tabela `convites`.
 - Toda tabela tem RLS exigindo sessão com 2FA verificado (`aal = aal2`) e cadastro em `membros`. Mesmo com a chave pública, sem o segundo fator nenhum dado é lido.
 - O `proxy.ts` manda para `/mfa` quem entrou só com a senha.
-- A chave da OpenAI fica só no servidor (`/api/ia`), e essa rota também exige 2FA.
 
 ## Configuração
 
@@ -24,11 +22,11 @@ CRM de vendas com IA para a equipe captar, qualificar e converter leads.
 
 ## Convidar alguém
 
-Em Configurações > Convidar pessoa (só administradores): informe o e-mail e copie o link. A pessoa cria a senha e ativa o 2FA.
+Em Configurações > Convidar para a equipe (só administração): informe o e-mail e copie o link. A pessoa cria a senha e ativa o 2FA.
 
 ## Distribuição de leads
 
-Em Configurações > Distribuição de leads (só administradores): rodízio, quem tem menos em aberto, sempre a mesma pessoa ou manual. A regra roda no banco, então vale também para os leads que chegam pelo site.
+Em Configurações > Distribuição de leads (só administração): rodízio, quem tem menos em aberto, sempre a mesma pessoa ou manual. A regra roda no banco, então vale também para os leads que chegam pelo site.
 
 ## Desenvolvimento
 

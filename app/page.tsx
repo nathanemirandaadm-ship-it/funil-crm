@@ -15,7 +15,7 @@ export default async function Home() {
   if (!membro) {
     return (
       <AuthCard title="Sem acesso">
-        <p>Sua conta ainda não faz parte da equipe deste CRM.</p>
+        <p>A sua conta ainda não faz parte de uma equipe. Peça um convite a quem administra o Nova Visita.</p>
         <p className="small"><a className="link" href="/sair">Sair</a></p>
       </AuthCard>
     )

@@ -17,7 +17,7 @@ export default function Login() {
       password: String(f.get('senha')),
     })
     setBusy(false)
-    if (error) return setErro('E-mail ou senha incorretos.')
+    if (error) return setErro(error.status === 400 ? 'E-mail ou senha incorretos.' : error.status === 429 ? 'Muitas tentativas. Espere um minuto e tente de novo.' : 'Não conseguimos conectar agora. Tente de novo em instantes.')
     window.location.href = '/mfa'
   }
 
@@ -26,10 +26,10 @@ export default function Login() {
       <form onSubmit={entrar}>
         <label>E-mail<input name="email" type="email" autoComplete="email" required /></label>
         <label>Senha<input name="senha" type="password" autoComplete="current-password" required /></label>
-        {erro && <p className="err">{erro}</p>}
+        {erro && <p className="err" role="alert">{erro}</p>}
         <button className="btn brand" disabled={busy}>{busy ? 'Entrando…' : 'Continuar'}</button>
       </form>
-      <p className="small mute">Depois da senha, o CRM pede o código de 6 dígitos do seu app autenticador.</p>
+      <p className="small mute">Em seguida, pedimos o código de 6 dígitos do seu app autenticador.</p>
       <p className="small"><a className="link" href="/esqueci">Esqueci a senha</a></p>
     </AuthCard>
   )

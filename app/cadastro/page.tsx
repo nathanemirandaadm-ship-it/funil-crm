@@ -26,7 +26,7 @@ export default function Cadastro() {
     const { data: valido } = await sb.rpc('convite_valido', { p_email: em })
     if (!valido) {
       setBusy(false)
-      return setErro('Este e-mail não tem convite ativo. Peça um convite a quem administra o CRM.')
+      return setErro('Este e-mail não tem convite ativo. Peça um novo a quem administra o Nova Visita.')
     }
     const { data, error } = await sb.auth.signUp({
       email: em,
@@ -37,21 +37,21 @@ export default function Cadastro() {
       },
     })
     setBusy(false)
-    if (error) return setErro('Não foi possível criar a conta: ' + error.message)
+    if (error) return setErro('Não foi possível criar o seu acesso. Tente de novo. (' + error.message + ')')
     if (data.session) window.location.href = '/mfa'
-    else setOk('Conta criada. Abra o link de confirmação que enviamos para o seu e-mail.')
+    else setOk('Acesso criado! Abra o link que enviamos para o seu e-mail.')
   }
 
   return (
-    <AuthCard title="Criar acesso">
-      <p className="small mute">Você vai definir uma senha e, em seguida, conectar um app autenticador (Google Authenticator, Authy ou 1Password).</p>
+    <AuthCard title="Crie o seu acesso">
+      <p className="small mute">Primeiro a senha, depois um app autenticador, como o Google Authenticator. São dois minutos.</p>
       {ok ? <p className="okmsg">{ok}</p> : (
         <form onSubmit={cadastrar}>
           <label>Seu nome<input name="nome" autoComplete="name" required /></label>
           <label>E-mail<input name="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label>
-          <label>Senha<input name="senha" type="password" autoComplete="new-password" minLength={10} required /></label>
+          <label>Senha, com 10 caracteres ou mais<input name="senha" type="password" autoComplete="new-password" minLength={10} required /></label>
           <label>Repita a senha<input name="senha2" type="password" autoComplete="new-password" minLength={10} required /></label>
-          {erro && <p className="err">{erro}</p>}
+          {erro && <p className="err" role="alert">{erro}</p>}
           <button className="btn brand" disabled={busy}>{busy ? 'Criando…' : 'Criar acesso'}</button>
         </form>
       )}

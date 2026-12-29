@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server'
+import { destinoSeguro } from '@/lib/destino'
 import { createClient } from '@/lib/supabase/server'
 
 export async function GET(request: Request) {
   const url = new URL(request.url)
   const code = url.searchParams.get('code')
-  const next = url.searchParams.get('next') ?? '/'
-  const destino = next.startsWith('/') && !next.startsWith('//') ? next : '/'
+  const destino = destinoSeguro(url.searchParams.get('next'))
   if (code) {
     const sb = await createClient()
     const { error } = await sb.auth.exchangeCodeForSession(code)
