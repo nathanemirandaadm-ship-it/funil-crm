@@ -15,7 +15,8 @@ language sql immutable set search_path = '' as $$
 $$;
 
 -- Quem já tinha o Instagram no campo de site ou nas respostas do site.
-update public.leads set instagram = coalesce(public.so_instagram(site), public.so_instagram(ia->'respostas'->>'Instagram'))
+update public.leads set instagram = coalesce(public.so_instagram(site), public.so_instagram(ia->'respostas'->>'Instagram')),
+       site = case when site ~* '^\s*@[a-z0-9._]{1,30}\s*$' then null else site end -- estava no campo errado, agora em instagram
  where instagram is null
    and coalesce(public.so_instagram(site), public.so_instagram(ia->'respostas'->>'Instagram')) is not null;
 

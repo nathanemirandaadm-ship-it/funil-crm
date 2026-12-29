@@ -68,9 +68,13 @@ const snake=k=>k.replace(/[A-Z]/g,c=>'_'+c.toLowerCase()),camel=k=>k.replace(/_(
 const toDb=o=>Object.fromEntries(Object.entries(o).filter(([,v])=>v!==undefined).map(([k,v])=>[snake(k),v===''?null:v]));
 const fromDb=r=>{const o={};for(const[k,v]of Object.entries(r)){if(v===null)continue;o[camel(k)]=(k==='valor'&&v!=null)?Number(v):v}return o};
 function persist(){}
+// Antes de rodar a migração 003, o banco ainda não tem o campo Instagram nem a distribuição.
+// Nesse intervalo o @perfil fica guardado em "site", e a própria migração o move para o campo certo.
+let bancoNovo=true;
+const linhaDb=(col,o)=>{const d=toDb(o);if(col==='leads'&&!bancoNovo&&'instagram'in d){if(d.instagram&&!d.site)d.site=d.instagram;delete d.instagram}return d};
 function fail(e){toast('Não foi possível salvar: '+(e?.message||'sem permissão'));load()}
-async function put(col,o){S[col][o.id]=o;schedule();const{error}=await sb.from(col).upsert(toDb(o));if(error)fail(error)}
-async function patch(col,id,f){const o=S[col][id];if(!o)return;Object.assign(o,f);schedule();const{error}=await sb.from(col).update(toDb(f)).eq('id',id);if(error)fail(error)}
+async function put(col,o){S[col][o.id]=o;schedule();const{error}=await sb.from(col).upsert(linhaDb(col,o));if(error)fail(error)}
+async function patch(col,id,f){const o=S[col][id];if(!o)return;Object.assign(o,f);schedule();const{error}=await sb.from(col).update(linhaDb(col,f)).eq('id',id);if(error)fail(error)}
 async function remove(col,id){delete S[col][id];schedule();const{error}=await sb.from(col).delete().eq('id',id);if(error)fail(error)}
 function act(leadId,tipo,texto,extra){return put('atividades',{id:uid(),leadId,tipo,texto:texto||'',autor:myId,t:Date.now(),...(extra||{})})}
 function touch(id,f){return patch('leads',id,{...(f||{}),atualizado:Date.now(),atualizadoPor:myId})}
@@ -173,12 +177,14 @@ const abertos=id=>L().filter(l=>!l.exemplo&&l.dono===id&&(openLeadR(l)||openOpp(
 const semDono=()=>L().filter(l=>!l.exemplo&&openLeadR(l)&&!l.dono).length;
 function rDist(){
   if(!distSujo){const r=$(`input[name=dmodo][value="${dist.modo||'manual'}"]`);if(r)r.checked=true;
-    $('#distLista').innerHTML=team().map(id=>`<li><label><input type="checkbox" value="${esc(id)}" ${(dist.pessoas||[]).includes(id)?'checked':''} ${admin?'':'disabled'}>${av(id)} ${esc(nm(id))}<small>${abertos(id)} em aberto</small></label></li>`).join('');
+    $('#distLista').innerHTML=team().map(id=>`<li><label><input type="checkbox" value="${esc(id)}" ${(dist.pessoas||[]).includes(id)?'checked':''} ${admin&&bancoNovo?'':'disabled'}>${av(id)} ${esc(nm(id))}<small>${abertos(id)} em aberto</small></label></li>`).join('');
     $('#distFixo').innerHTML=team().map(id=>`<option value="${esc(id)}" ${dist.fixo===id?'selected':''}>${esc(nm(id))}</option>`).join('')}
   const modo=$('input[name=dmodo]:checked')?.value||'manual';
   $('#distPessoas').hidden=!['rodizio','carga'].includes(modo);$('#distFixoW').hidden=modo!=='fixo';
-  $('#distSalvar').hidden=!admin;$$('#distModos input,#distFixo').forEach(e=>e.disabled=!admin);
+  $('#distSalvar').hidden=!admin;$$('#distModos input,#distFixo').forEach(e=>e.disabled=!admin||!bancoNovo);
   if(!admin)$('#distMsg').textContent='Só quem é da administração muda a distribuição.';
+  if(!bancoNovo){$$('#distForm input,#distForm select,#distForm button').forEach(e=>e.disabled=true);$('#distMsg').textContent='Para ligar a distribuição, falta rodar a atualização do banco.'}
+  else $('#distSalvar').disabled=false,$('#distAgora').disabled=false;
   const n=semDono();$('#distAgoraW').hidden=!admin||!n||dist.modo==='manual'||distSujo;$('#distSem').textContent=n+(n===1?' lead em aberto está sem responsável.':' leads em aberto estão sem responsável.');
 }
 
@@ -382,6 +388,7 @@ $('#invList').addEventListener('click',async e=>{const c=e.target.closest('[data
 new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document.body,{childList:true,subtree:true});
 function config(c){if(c?.chave==='distribuicao'){dist={modo:'manual',pessoas:[],...c.valor}}}
 async function load(){
+  {const{error}=await sb.from('leads').select('instagram').limit(1);bancoNovo=!(error&&(error.code==='42703'||/instagram/.test(error.message||'')))}
   for(const t of COLS){const{data,error}=await sb.from(t).select('*').limit(10000);if(error){status('Não foi possível carregar os dados. Atualize a página. ('+error.message+')');continue}S[t]=Object.fromEntries(data.map(r=>{const o=fromDb(r);return[o.id,o]}));loaded[t]=true}
   const{data:cs}=await sb.from('config').select('*').in('chave',['distribuicao']);for(const c of cs||[])config(c)
   if(COLS.every(t=>loaded[t]))status('');schedule();
